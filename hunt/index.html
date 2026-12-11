@@ -126,7 +126,7 @@
       <h2>How the score works</h2>
       <p>Each morning gets 0 to 100 for 6 AM to noon. Missing pieces are left out and the rest is rescaled.</p>
       <dl>
-        <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. It expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
+        <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the score is weather only: it assumes average birds and tops out at 75, so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
         <dt>Wind <span>20</span></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
         <dt>Storm cycle <span>11</span></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
         <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and caps the day at 35. Dense fog caps at 40, calm overcast at 45, patchy fog at 65. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
@@ -142,6 +142,7 @@
       <p id="installTxt"><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen. <b>Android:</b> open it in Chrome, tap the menu, then Install app.</p>
       <button class="btn" id="installBtn" type="button" hidden>Install the app</button>
       <p class="small muted">A forecast is a forecast. Check your regulations, shoot times and road conditions before you go.</p>
+      <p class="small muted" id="appVer"></p>
     </div>
   </section>
 </main>
