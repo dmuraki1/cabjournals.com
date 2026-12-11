@@ -104,6 +104,7 @@ function combine(f){
   return {score:wsum?Math.round(100*tot/wsum):null, coverage:wsum};
 }
 const grade=s=>s>=80?["Go. Top-tier morning","g"]:s>=65?["Good","g"]:s>=50?["Fair","o"]:s>=35?["Slow","o"]:["Tough. Sleep in?","b"];
+const WEATHER_ONLY_CAP=75; // without a bird report the best a morning can grade is "Good", never "Go"
 const WEIGHTS={local:23,push:11,wind:20,sky:11,front:4,moon:5};
 const NAMES={local:"Birds around (your report)",push:"Storm cycle and push from the north",wind:"Wind",sky:"Fog and sun",front:"Front and pressure",moon:"Moon"};
 // Wind scale: light 0-5 mph, medium 6-10, strong 11+. Points step up by category. North wind gets a small bonus.
@@ -161,15 +162,19 @@ function prepMorning(d,wx,alerts){
 function scoreDay(d,wx,north,rep,alerts){
   const ds=Object.keys(wx).sort(), i=ds.indexOf(d), prev=wx[ds[i-1]], m=prepMorning(d,wx,alerts);
   const f={local:scoreLocal(rep,d,wx,north),push:scorePush(d,north,wx),wind:scoreWind(m),sky:scoreSky(m),front:prev&&m.p7!=null&&prev.p7!=null?scoreFront(m,prev):null,moon:scoreMoon(new Date(d+"T06:00"))};
-  const c=combine(f); let score=c.score, note="";
+  // No live bird report: assume average birds (not "missing", which let weather alone run to 90+) and cap the day.
+  const weatherOnly=!f.local, c=combine(weatherOnly?{...f,local:{s:LEVELS.average.s}}:f); let score=c.score, note="";
   if(f.local&&f.local.s<.55)score=Math.round(score*(.6+.4*f.local.s/.55));
-  if(f.sky.cap!=null&&score>f.sky.cap){score=f.sky.cap;note=`Capped at ${f.sky.cap} for ${f.sky.cap===35?"fog into calm overcast":f.sky.cap===40?"dense fog":f.sky.cap===45?"calm overcast":"fog"}.`}
+  if(weatherOnly){const old=rep&&LEVELS[rep.lvl]&&DD(rep.d,d)>6;
+    if(score>WEATHER_ONLY_CAP)score=WEATHER_ONLY_CAP;
+    note=`Weather only${old?`: your bird report from ${MD(rep.d)} is more than 6 days old`:": no bird report"}, so birds are assumed average and the day tops out at ${WEATHER_ONLY_CAP}.`}
+  if(f.sky.cap!=null&&score>f.sky.cap){score=f.sky.cap;note=(note?note+" ":"")+`Capped at ${f.sky.cap} for ${f.sky.cap===35?"fog into calm overcast":f.sky.cap===40?"dense fog":f.sky.cap===45?"calm overcast":"fog"}.`}
   // A storm landing after the bird report can push birds in or out: show a range sized by the storm.
   let low=null,high=null;
   const e=rep&&f.local?stormEvents(wx,north).filter(e=>e.peak>=rep.d&&e.peak<=d&&DD(e.peak,d)<=3).pop():null;
   if(e){const sc=s=>{const g={...f,local:{s}};let x=Math.round(combine(g).score*(s<.55?.6+.4*s/.55:1));return f.sky.cap!=null?Math.min(x,f.sky.cap):x};
     low=sc(Math.min(f.local.s,.5-.3*e.size/5));high=sc(.5+.3*e.size/5);if(high<score+3){low=high=null}else note+=` The ${e.when} storm could push birds in or out.`}
-  return {date:d,score,coverage:c.coverage,note:note.trim(),low,high,f,m};
+  return {date:d,score,coverage:c.coverage,weatherOnly,note:note.trim(),low,high,f,m};
 }
 // Birds per gun: the 0-100 score times k, where k starts at 4 and is pulled toward the hunter's own logged results.
 function bpgFactor(log){const rows=(log||[]).filter(r=>r.score>0&&r.guns>0);
@@ -191,4 +196,4 @@ function mergeNws(rows,grid,tz){
     if(w.length){r.fog=true;r.denseFog=w.some(x=>/widespread|definite/.test(x.coverage||"")||/heavy/.test(x.intensity||""))}}
   return rows;
 }
-if(typeof module!=="undefined")module.exports={WEIGHTS,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind};
+if(typeof module!=="undefined")module.exports={WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind};
