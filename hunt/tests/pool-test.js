@@ -25,4 +25,11 @@ const nb=core.poolRead([{d:D,bpg:6,ring:1},{d:D,bpg:6,ring:1}],D,wx,north); ok(!
 const st=core.poolRead(hot.map(r=>({...r,d:"2026-12-08"})),D,wxS,north); const st0=core.poolRead(hot.map(r=>({...r,d:"2026-12-08"})),D,wx,north);
 ok(st.s<st0.s,"storm after the reports fades hot toward average");
 ok([0,.3,1,2,4,6].map(core.bpgLevel).join()==="dead,veryslow,slow,average,good,hot","birds-per-gun bands");
+const zA=core.zoneOf(39.1234,-121.7);ok(/^g\d+_\d+$/.test(zA),"zone id format "+zA);
+const bx=core.zoneBox(zA);ok(bx[0][0]<=39.1234&&bx[1][0]>39.1234&&bx[0][1]<=-121.7&&bx[1][1]>-121.7,"zone box holds the pin");
+ok(core.zoneOf(39.1234,-121.7)===core.zoneOf(39.13,-121.69),"pins a mile apart share a zone");
+ok(core.zoneRing(zA,1).length===9&&core.zoneRing(zA,2).length===25,"ring sizes 9 and 25");
+const far=core.zoneRing(zA,2).find(r=>r.ring===2).zone;
+const pr=core.poolRows([{zone:zA,hunt_date:D,bpg:"2.5"},{zone:core.zoneRing(zA,1)[1].zone,hunt_date:D,bpg:1},{zone:far,hunt_date:D,bpg:6}],zA);
+ok(pr.length===2&&pr[0].ring===0&&pr[1].ring===1&&pr[0].bpg===2.5,"poolRows keeps your zone and next door, drops 2 zones out");
 console.log(fail?fail+" FAILED":"ALL PASS"); process.exit(fail?1:0);

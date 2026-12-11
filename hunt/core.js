@@ -106,7 +106,7 @@ function combine(f){
 const grade=s=>s>=80?["Go. Top-tier morning","g"]:s>=65?["Good","g"]:s>=50?["Fair","o"]:s>=35?["Slow","o"]:["Tough. Sleep in?","b"];
 const WEATHER_ONLY_CAP=75; // without a bird report the best a morning can grade is "Good", never "Go"
 const WEIGHTS={local:23,push:11,wind:20,sky:11,front:4,moon:5};
-const NAMES={local:"Birds around (your report)",push:"Storm cycle and push from the north",wind:"Wind",sky:"Fog and sun",front:"Front and pressure",moon:"Moon"};
+const NAMES={local:"Birds around (your report or members\u2019)",push:"Storm cycle and push from the north",wind:"Wind",sky:"Fog and sun",front:"Front and pressure",moon:"Moon"};
 // Wind scale: light 0-5 mph, medium 6-10, strong 11+. Points step up by category. North wind gets a small bonus.
 function scoreWind(m){
   const w=m.wind, wr=Math.round(w), g=m.gust!=null?Math.round(m.gust):null;
@@ -128,6 +128,18 @@ function scoreLocal(rep,date,wx,north){
   if(change)s=s+(.5-s)*Math.min(1,age/3)*.7;
   return {s,why:`You reported "${LEVELS[rep.lvl].label.toLowerCase()}" on ${MD(rep.d)}${age>0?`, ${age} day${age>1?"s":""} before this hunt`:""}.${age>0?(change?" A storm or cold snap since then can bring new birds, so this is faded toward average.":" No weather to move birds since, so it stays the same."):""}`};
 }
+// Member zones: a fixed grid about 10 miles on a side (0.15 deg lat by 0.18 deg lon). A report carries only its zone, never the pin.
+const ZONE_LAT=.15, ZONE_LON=.18;
+const zoneOf=(lat,lon)=>"g"+Math.floor((lat+90)/ZONE_LAT)+"_"+Math.floor((lon+180)/ZONE_LON);
+function zoneRC(z){const m=/^g(\d+)_(\d+)$/.exec(z||"");return m?[+m[1],+m[2]]:null}
+function zoneBox(z){const rc=zoneRC(z);if(!rc)return null;const s=rc[0]*ZONE_LAT-90,w=rc[1]*ZONE_LON-180;return [[s,w],[s+ZONE_LAT,w+ZONE_LON]]}
+// Zones within k steps of z (k=1: your zone plus the 8 around it), each with its ring (0 = your zone).
+function zoneRing(z,k){const rc=zoneRC(z);if(!rc)return [];const out=[];
+  for(let i=-k;i<=k;i++)for(let j=-k;j<=k;j++)out.push({zone:"g"+(rc[0]+i)+"_"+(rc[1]+j),ring:Math.max(Math.abs(i),Math.abs(j))});
+  return out.sort((a,b)=>a.ring-b.ring)}
+// Server rows from zone_reports -> poolRead input. Only your zone and the ring around it count.
+function poolRows(rows,z){const rg={};for(const r of zoneRing(z,1))rg[r.zone]=r.ring;
+  return (rows||[]).filter(r=>rg[r.zone]!=null).map(r=>({d:String(r.hunt_date).slice(0,10),bpg:+r.bpg,ring:rg[r.zone]}))}
 // Pooled reports from other members. Each row: {d:"YYYY-MM-DD", bpg:birds per gun, ring:0 your zone | 1 next-door zone}.
 // No locations, no names: only zone ring, date and birds per gun reach this code.
 const POOL_DAYS=6, POOL_FULL=3; // reports older than 6 days drop out; 3 same-zone hunters (next-door counts half) = full weight
@@ -240,4 +252,4 @@ function fogRead(st){const ok=st.filter(s=>s.visMi!=null||s.ceil!=null);if(!ok.l
 // STAR live loop sector for the pin (5 minute imagery, a picture rather than a map).
 function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42?"pnw":"psw"):(lat>=41?"nr":"sr")};
   return {sat:"G19",sec:lon<-97?(lat>=40?"np":"sp"):lon<-87?(lat>=37?"umv":"smv"):lat>=40?(lon<-78?"cgl":"ne"):"se"}}
-if(typeof module!=="undefined")module.exports={bpg,poolRead,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
