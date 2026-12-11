@@ -19,9 +19,9 @@ async function forecastSpot(sp){
   var m=await fetchModel(lat,lon); if(m.tz&&m.utcOffset!=null)TZOFF[m.tz]=m.utcOffset;
   var r=await Promise.allSettled([fetchNorth(sp.lat,lon),fetchNws(lat,lon)]);
   var north=r[0].status==="fulfilled"?r[0].value:{}, nws=r[1].status==="fulfilled"?r[1].value:null;
-  var f=forecastDays(m,nws,north,sp.rep||null,null,Date.now());
-  return {id:sp.id,name:sp.name,k:sp.k,tz:f.tz,utcOffset:m.utcOffset,lat:sp.lat,lon:sp.lon,rep:sp.rep,
-    days:f.days.map(function(d){return {date:d.date,score:d.score,weatherOnly:d.weatherOnly,wind:d.wind,dir:d.dir}})};
+  var f=forecastDays(m,nws,north,sp.rep||null,null,Date.now(),sp.prefs||null);
+  return {id:sp.id,name:sp.name,k:sp.k,prefs:sp.prefs,sm:sp.sm,tz:f.tz,utcOffset:m.utcOffset,lat:sp.lat,lon:sp.lon,rep:sp.rep,
+    days:f.days.map(function(d){return {date:d.date,score:d.score,weatherOnly:d.weatherOnly,wind:d.wind,dir:d.dir,c:d.c}})};
 }
 // Background: refresh every spot, then set any new alerts. Alerts the app already set are left alone (the app cancels
 // ones that went bad when it is opened; this engine cannot cancel).

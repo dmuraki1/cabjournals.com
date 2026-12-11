@@ -14,16 +14,17 @@ function scoreMoon(date){
   const name=illum<.1?"new moon":illum>.9?"full moon":(age<14.77?"waxing ":"waning ")+(illum<.5?"crescent":"gibbous");
   return {s:illum>.85?.1:1-.7*illum, why:`${name}, ${Math.round(illum*100)}% lit. ${illum>.6?"Bright night, birds may feed in the dark and fly late.":illum<.35?"Dark night, morning feeding flights are more likely.":"Middling moonlight, little effect."}`};
 }
-function scoreFront(m,prev){
-  const dP=m.p7-prev.p7, dT=m.t-prev.t;
+function scoreFront(m,prev,P){
+  P=prefsOf(P); const dP=m.p7-prev.p7, dT=m.t-prev.t, before=P.front==="before";
   let ps, pTxt;
-  if(dP>=3){ps=1;pTxt=`pressure up ${dP.toFixed(1)} mb (front just passed)`}
-  else if(dP<=-3){ps=.7;pTxt=`pressure down ${Math.abs(dP).toFixed(1)} mb (storm moving in)`}
+  if(dP>=3){ps=before?.6:1;pTxt=`pressure up ${dP.toFixed(1)} mb (front just passed)`}
+  else if(dP<=-3){ps=before?1:.7;pTxt=`pressure down ${Math.abs(dP).toFixed(1)} mb (storm moving in)`}
   else if(Math.abs(dP)<1.5){ps=.25;pTxt=`pressure flat (${dP>=0?"+":""}${dP.toFixed(1)} mb), stable weather`}
   else {ps=.5;pTxt=`pressure ${dP>0?"up":"down"} ${Math.abs(dP).toFixed(1)} mb`}
   const ts=clamp(-dT/10);
-  const s=clamp(.6*ps+.4*ts+(dP>=3&&dT<=-4?.1:0));
-  return {s, why:`${pTxt}; morning temp ${dT<=0?"down":"up"} ${Math.abs(dT).toFixed(0)}°F vs. yesterday (${m.t.toFixed(0)}°F).`};
+  let s=clamp(.6*ps+.4*ts+(dP>=3&&dT<=-4?.1:0)), note=before?" You set the day a storm moves in as best here.":"";
+  if(P.front==="any"){s=.6;note=" You set fronts as not mattering here, so this counts the same every day."}
+  return {s, why:`${pTxt}; morning temp ${dT<=0?"down":"up"} ${Math.abs(dT).toFixed(0)}°F vs. yesterday (${m.t.toFixed(0)}°F).${note}`};
 }
 function fogRisk(date,wx){
   const ds=Object.keys(wx||{}).sort(), i=ds.indexOf(date), m=wx[date]; if(!m||i<0)return null;
@@ -50,8 +51,8 @@ function fogStats(cov){ // cov: [{h,c,w}] c = share of the hour fogged (0..1), w
   const end=foggy.length?Math.max(...foggy.map(x=>x.h))+1:null, after=cov.filter(x=>end!=null&&x.h>=end&&x.w!=null);
   return {fogLoad:L,fogEnd:end,fogHrs:foggy.length,thickHrs:thick.length,postWind:after.length?avg(after.map(x=>x.w)):null,postHrs:after.length};
 }
-function scoreSky(m){
-  let s,txt,cap=null; const windy=Math.round(m.wind)>=6, calm=!windy, overcast=m.cloud>=70, L=m.fogLoad||0;
+function scoreSky(m,P){
+  P=prefsOf(P); let s,txt,cap=null; const windy=Math.round(m.wind)>=6, calm=!windy, overcast=m.cloud>=70, L=m.fogLoad||0;
   if(m.rain>.4){s=m.wind>=10?.7:.4;txt=`Heavy rain (${m.rain.toFixed(2)} in)${m.wind>=10?" with wind. Wet, but birds move.":"."}`}
   else if(m.rain>=.02){s=.6;txt=`Light rain (${m.rain.toFixed(2)} in), ${m.cloud.toFixed(0)}% cloud.`}
   else if(!overcast){s=windy?1:.7;txt=`${m.cloud<30?"Sunny":"Mix of sun and cloud"} (${m.cloud.toFixed(0)}% cloud)${windy?" with wind. Your ideal combo.":", but light wind."}`}
@@ -66,7 +67,13 @@ function scoreSky(m){
     else if((m.dir>=300||m.dir<=45)&&!overcast&&m.rain<.02){s=1;txt=`Patchy ${kind} early, lifted by a north wind: gone by ${hrName(m.fogEnd)}, then ${Math.round(m.postWind)} mph from the ${compass(m.dir)} and sun. Ideal morning, birds fly as it lifts.`} // Doug 12/11: patchy fog that a north wind lifts is as good as it gets
     else {s=s*(1-L);txt=`Patchy ${kind} early, forecast gone by ${hrName(m.fogEnd)}, then ${Math.round(m.postWind)} mph wind${overcast?"":" and sun"} for the last ${m.postHrs} hour${m.postHrs===1?"":"s"}. Slow start, then birds should fly. ${txt}`}
   }
-  if(m.fogRisk&&m.fogRisk.lvl==="medium"&&!m.fog&&!m.denseFog){s=s*.75;txt+=" Some chance of fog."}
+  if(m.fogRisk&&m.fogRisk.lvl==="medium"&&!m.fog&&!m.denseFog){if(P.sky==="fog"){s=clamp(s+.1);txt+=" Some chance of fog, which you set as good here."}else{s=s*.75;txt+=" Some chance of fog."}}
+  // The hunter's own read on this spot (set per spot): fog, gray days or sky not mattering replace the one-size rules above.
+  if(P.sky==="fog"&&(L>0||m.fogFromRisk)){s=L>=.75?.85:1;cap=null;txt+=" You set fog as good at this spot, so it counts for the morning here, not against it."}
+  else if(P.sky==="fog"&&overcast&&calm){s=Math.max(s,.4);cap=null}
+  else if(P.sky==="overcast"&&overcast&&L<.45&&m.rain<=.4){s=calm?.75:1;cap=null;txt+=" You set gray days as best at this spot."}
+  else if(P.sky==="overcast"&&!overcast&&L===0&&m.rain<.02){s=s*.7;txt+=" You set gray days as best here, so sun counts for less."}
+  else if(P.sky==="any"){s=.7;cap=null;txt+=" You set sky as not mattering here, so fog, gray and sun all score the same."}
   if(m.fogFromRisk)txt+=" The forecast doesn't show fog yet, but the setup is there.";
   if(m.fogRisk&&!m.fogRisk.forecast)txt+=" "+m.fogRisk.why;
   if(m.nws)txt+=` Weather Service: ${m.nws}.`;
@@ -122,15 +129,24 @@ const WEATHER_ONLY_CAP=75; // without a bird report the best a morning can grade
 const WEIGHTS={local:23,push:11,wind:20,sky:11,front:4,moon:5};
 const NAMES={local:"Birds around (your report or members\u2019)",push:"Storm cycle and push from the north",wind:"Wind",sky:"Fog and sun",front:"Front and pressure",moon:"Moon"};
 // Wind scale: light 0-5 mph, medium 6-10, strong 11+. Points step up by category. North wind gets a small bonus.
-function scoreWind(m){
-  const w=m.wind, wr=Math.round(w), g=m.gust!=null?Math.round(m.gust):null;
-  const dir=compass(m.dir), north=(m.dir>=300||m.dir<=45);
+function scoreWind(m,P){
+  P=prefsOf(P); const w=m.wind, wr=Math.round(w), g=m.gust!=null?Math.round(m.gust):null;
+  const dir=compass(m.dir), mine=P.dirs.length>0, north=!mine&&(m.dir>=300||m.dir<=45);
   const cat=wr>=11?"Strong":wr>=6?"Medium":"Light";
-  let s=cat==="Strong"?(wr>30?.85:1):cat==="Medium"?.55+.05*(wr-6):.1+.04*wr;
+  let s=P.speed==="medium"?(cat==="Medium"?1:cat==="Strong"?(wr>20?.35:.65):.25+.03*wr)
+    :P.speed==="light"?(cat==="Light"?1:cat==="Medium"?.65:wr>20?.15:.35)
+    :P.speed==="any"?(wr>30?.6:.75)
+    :cat==="Strong"?(wr>30?.85:1):cat==="Medium"?.55+.05*(wr-6):.1+.04*wr;
   if(north&&wr>=6)s=clamp(s+.1);
+  let dTxt="";
+  if(mine&&wr>=4){const off=dirOff(m.dir,P.dirs), set=P.dirs.join(", ");
+    if(off<=22.5){s=clamp(s+.15);dTxt=` ${compass8(m.dir)} is one of your best winds here.`}
+    else if(off<=45){s=clamp(s+.05);dTxt=` Close to your best wind here (${set}).`}
+    else{s=s*.65;dTxt=` Not your wind: you set ${set} as best here.`}}
+  const spd=P.speed==="strong"?"":P.speed==="any"?" You set wind speed as not mattering here.":` You set ${P.speed} wind as best here${cat.toLowerCase()===P.speed?"":`, so ${cat.toLowerCase()} wind counts for less`}.`;
   const src=m.windSrc==="nws"?"Weather Service forecast":"model forecast";
   const x=m.windSrc==="nws"&&m.windModel!=null&&Math.abs(m.windModel-w)>=4?` The model says ${Math.round(m.windModel)} mph, so the two sources disagree. Check again the night before.`:"";
-  return {s,cat,why:`${cat} ${north?"north ":""}wind, ${wr} mph from the ${dir}${g!=null&&g>wr+2?`, gusts to ${g}`:""} (${src}, windiest 3 hours of 6 AM to noon). ${cat==="Light"?"Too calm, birds circle high and stay put.":cat==="Medium"?"Decent wind, decoys move some.":wr>30?"Very strong, birds fly low but decoying gets tough.":"Strong wind moves birds and works decoys."}${north&&wr>=6?" North wind bonus.":""}${x}`};
+  return {s,cat,why:`${cat} ${north?"north ":""}wind, ${wr} mph from the ${dir}${g!=null&&g>wr+2?`, gusts to ${g}`:""} (${src}, windiest 3 hours of 6 AM to noon). ${cat==="Light"?"Too calm, birds circle high and stay put.":cat==="Medium"?"Decent wind, decoys move some.":wr>30?"Very strong, birds fly low but decoying gets tough.":"Strong wind moves birds and works decoys."}${north&&wr>=6?" North wind bonus.":""}${dTxt}${spd}${x}`};
 }
 const LEVELS={dead:{s:0,label:"Dead, almost no birds"},veryslow:{s:.12,label:"Very few birds"},slow:{s:.3,label:"Slow, a few working"},average:{s:.55,label:"Average"},good:{s:.8,label:"Good numbers"},hot:{s:1,label:"Loaded with birds"}};
 // Your own report is the strongest signal. It expires after 6 days, and fades toward average if a big storm or a hard freeze up north lands after it.
@@ -210,10 +226,10 @@ function prepMorning(d,wx,alerts){
 }
 // Whole-day forecast for one date. rep = the hunter's own bird report or null.
 // pool = other members' reports near this spot (see poolRead) or null. Your own report wins over the pool.
-function scoreDay(d,wx,north,rep,alerts,pool){
+function scoreDay(d,wx,north,rep,alerts,pool,P){
   const ds=Object.keys(wx).sort(), i=ds.indexOf(d), prev=wx[ds[i-1]], m=prepMorning(d,wx,alerts);
   const own=scoreLocal(rep,d,wx,north), pr=own?null:poolRead(pool,d,wx,north);
-  const f={local:own||pr,push:scorePush(d,north,wx),wind:scoreWind(m),sky:scoreSky(m),front:prev&&m.p7!=null&&prev.p7!=null?scoreFront(m,prev):null,moon:scoreMoon(new Date(d+"T06:00"))};
+  const f={local:own||pr,push:scorePush(d,north,wx),wind:scoreWind(m,P),sky:scoreSky(m,P),front:prev&&m.p7!=null&&prev.p7!=null?scoreFront(m,prev,P):null,moon:scoreMoon(new Date(d+"T06:00"))};
   // No live bird report: assume average birds (not "missing", which let weather alone run to 90+) and cap the day.
   // Capped unless there is your own report or a full pool (3+ members in your zone). A thin pool still moves the score.
   const weatherOnly=!f.local, capped=weatherOnly||(pr&&!pr.full), c=combine(weatherOnly?{...f,local:{s:LEVELS.average.s}}:f); let score=c.score, note="";
@@ -228,13 +244,79 @@ function scoreDay(d,wx,north,rep,alerts,pool){
   const e=own?stormEvents(wx,north).filter(e=>e.peak>=rep.d&&e.peak<=d&&DD(e.peak,d)<=3).pop():null;
   if(e){const sc=s=>{const g={...f,local:{s}};let x=Math.round(combine(g).score*(s<.55?.6+.4*s/.55:1));return f.sky.cap!=null?Math.min(x,f.sky.cap):x};
     low=sc(Math.min(f.local.s,.5-.3*e.size/5));high=sc(.5+.3*e.size/5);if(high<score+3){low=high=null}else note+=` The ${e.when} storm could push birds in or out.`}
-  return {date:d,score,coverage:c.coverage,weatherOnly,note:note.trim(),low,high,f,m};
+  return {date:d,score,coverage:c.coverage,weatherOnly,note:note.trim(),low,high,f,m,c:condTags(m,prev)};
 }
-// Birds per gun: the 0-100 score times k, where k starts at 4 and is pulled toward the hunter's own logged results.
-// The number the hunter sees: birds per gun, one decimal. The 0-100 score stays internal.
-const bpg=(score,k)=>score==null?null:Math.round(score/100*k*10)/10;
-function bpgFactor(log){const rows=(log||[]).filter(r=>r.score>0&&r.guns>0);
-  return {k:(4*3+rows.reduce((s,r)=>s+(r.birds/r.guns)/(r.score/100),0))/(3+rows.length),n:rows.length}}
+// ---------- what works at this spot: the hunter's own read, then their log ----------
+// Every blind is different: one guy does best on a north wind and sun, the guy across the pond on a south wind and fog.
+// The hunter sets what they believe works (all optional, a few taps). Scoring for that spot uses it in place of the
+// one-size rules. Hunters' beliefs are often wrong, so logged hunts at the spot then nudge the number, and spotModel
+// says plainly when the log disagrees with the settings. Lives on the phone only; never sent to the member pool.
+const BAG_LIMIT=7, K_DEFAULT=5, CURVE_MID=55, CURVE_W=9;
+const DIR8=["N","NE","E","SE","S","SW","W","NW"];
+const compass8=d=>DIR8[Math.round(((d%360)+360)%360/45)%8];
+const dirDeg=n=>{const i=DIR8.indexOf(n);if(i>=0)return i*45;const j=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"].indexOf(n);return j>=0?j*22.5:null};
+const angOff=(a,b)=>{const x=Math.abs(((a-b)%360+360)%360);return x>180?360-x:x};
+const dirOff=(deg,dirs)=>Math.min(...dirs.map(n=>angOff(deg,dirDeg(n))));
+const PREF_DEFAULT={dirs:[],speed:"strong",sky:"sun",front:"after",good:K_DEFAULT,limit:BAG_LIMIT};
+const PREF_OPTS={speed:["strong","medium","light","any"],sky:["sun","overcast","fog","any"],front:["after","before","any"]};
+// Defaults reproduce the stock rules exactly: strong wind, north wind bonus, sun with wind best, fog bad, day after a front.
+function prefsOf(p){p=p||{};const o={...PREF_DEFAULT};
+  if(Array.isArray(p.dirs))o.dirs=[...new Set(p.dirs.filter(d=>DIR8.includes(d)))];
+  for(const k in PREF_OPTS)if(PREF_OPTS[k].includes(p[k]))o[k]=p[k];
+  if(+p.limit>=1&&+p.limit<=25)o.limit=Math.round(+p.limit);
+  if(+p.good>0)o.good=Math.min(o.limit,+p.good);
+  return o}
+const isDefaultPrefs=p=>{const o=prefsOf(p);return !o.dirs.length&&o.speed==="strong"&&o.sky==="sun"&&o.front==="after"&&o.good===K_DEFAULT&&o.limit===BAG_LIMIT};
+const speedCat=w=>w==null?null:Math.round(w)>=11?"strong":Math.round(w)>=6?"medium":"light";
+// Condition tags for one morning, stored with the forecast so a logged hunt knows what the weather was.
+function condTags(m,prev){
+  const dP=prev&&m.p7!=null&&prev.p7!=null?m.p7-prev.p7:null;
+  return {dir:m.wind!=null&&Math.round(m.wind)>=4?compass8(m.dir):null,speed:speedCat(m.wind),
+    sky:m.rain>=.02?"rain":(m.fogLoad||0)>=.3||m.fogFromRisk?"fog":m.cloud>=70?"overcast":"sun",
+    front:dP==null?null:dP>=1.5?"after":dP<=-1.5?"before":"flat"}}
+// A logged hunt's conditions: the forecast tags saved with it, else the hunt journal's weather (hunter's edits first).
+function logConds(e){if(!e)return {};if(e.c)return e.c;
+  const v=f=>e.wxEdit&&e.wxEdit[f]!=null&&e.wxEdit[f]!==""?e.wxEdit[f]:e.wx&&e.wx[f]!=null?e.wx[f]:null;
+  const w=v("wind"), d=v("dir"), sky=v("sky"), tr=e.wx&&e.wx.trend, dd=d!=null?dirDeg(String(d)):null;
+  return {dir:dd!=null&&w!=null&&+w>=4?compass8(dd):null,speed:w!=null?speedCat(+w):null,
+    sky:sky==null?null:/fog/i.test(sky)?"fog":/rain|snow/i.test(sky)?"rain":/overcast/i.test(sky)?"overcast":"sun",
+    front:tr==="rising"?"after":tr==="falling"?"before":tr==="steady"?"flat":null}}
+const LABEL={speed:{strong:"strong wind",medium:"medium wind",light:"light wind"},sky:{sun:"sun",overcast:"gray days",fog:"fog",rain:"rain"},front:{after:"the day after a front",before:"the day a storm moves in",flat:"steady pressure"}};
+const K_PRIOR=3, ADJ_PRIOR=4;
+// spotModel: k (birds per gun on a great morning here), how the log shifts the number by condition, and plain-English
+// notes where the log backs up or contradicts the hunter's settings. log rows: {date,guns,birds,score,c?|wx?}.
+function spotModel(prefs,log){
+  const P=prefsOf(prefs), rows=(log||[]).filter(r=>r&&r.score>0&&r.guns>0&&r.birds>=0).map(r=>({pg:r.birds/r.guns,cv:curve(r.score),c:logConds(r)}));
+  const kr=rows.filter(r=>r.cv>=.15); // a slow morning says little about how good the spot gets
+  const k=Math.min(P.limit*1.25,(P.good*K_PRIOR+kr.reduce((s,r)=>s+Math.min(P.limit*1.5,r.pg/r.cv),0))/(K_PRIOR+kr.length));
+  const adj={};
+  for(const r of rows){const e=Math.log((r.pg+.5)/(Math.min(P.limit,k*r.cv)+.5));
+    for(const dim of ["dir","speed","sky","front"]){const v=r.c[dim];if(!v)continue;const a=((adj[dim]=adj[dim]||{})[v]=adj[dim][v]||{sum:0,n:0});a.sum+=e;a.n++}}
+  for(const dim in adj)for(const v in adj[dim]){const a=adj[dim][v];a.a=a.sum/(a.n+ADJ_PRIOR)}
+  const notes=[], f1=x=>x.toFixed(1), mean=a=>a.reduce((s,r)=>s+r.pg,0)/a.length;
+  const check=(set,match,known,said)=>{const has=rows.filter(r=>known(r.c)), m=has.filter(r=>match(r.c)), o=has.filter(r=>!match(r.c));
+    if(!set||m.length<2||o.length<2)return; const am=mean(m), ao=mean(o);
+    if(ao-am>=1&&ao>=am*1.3)notes.push({dim:said[0],agree:false,text:`You set ${said[1]} as best here, but your log says otherwise: ${o.length} hunts in other conditions averaged ${f1(ao)} birds a gun, ${m.length} with ${said[1]} averaged ${f1(am)}. The forecast is shifting toward your log.`});
+    else if(am-ao>=1&&am>=ao*1.3)notes.push({dim:said[0],agree:true,text:`Your log backs up ${said[1]}: ${m.length} hunts averaged ${f1(am)} birds a gun, ${o.length} in other conditions averaged ${f1(ao)}.`})};
+  check(P.dirs.length,c=>dirOff(dirDeg(c.dir),P.dirs)<=22.5,c=>!!c.dir,["dir",`${P.dirs.join(", ")} wind`]);
+  check(P.speed!=="any",c=>c.speed===P.speed,c=>!!c.speed,["speed",LABEL.speed[P.speed]]);
+  check(P.sky!=="any",c=>c.sky===P.sky,c=>!!c.sky&&c.sky!=="rain",["sky",LABEL.sky[P.sky]]);
+  check(P.front!=="any",c=>c.front===P.front,c=>!!c.front,["front",LABEL.front[P.front]]);
+  return {k,n:kr.length,logs:rows.length,limit:P.limit,good:P.good,adj,notes,prefs:P}}
+// How the log shifts one morning, from its condition tags. Needs 2+ logged hunts in a condition before it moves anything.
+function spotMult(sm,c){if(!sm||!c)return {m:1,why:[]};let x=0;const why=[];
+  for(const dim of ["dir","speed","sky","front"]){const a=sm.adj&&sm.adj[dim]&&sm.adj[dim][c[dim]];if(!a||a.n<2)continue;x+=a.a;
+    if(Math.abs(a.a)>=.08){const nm=dim==="dir"?`${c.dir} wind`:LABEL[dim][c[dim]];why.push(`${nm} has run ${a.a>0?"better":"worse"} than forecast on your ${a.n} logged hunts`)}}
+  return {m:clamp(Math.exp(x),.7,1.4),why}}
+const bpgFor=(score,sm,c)=>score==null?null:!sm?bpg(score):Math.round(Math.min(sm.limit,sm.k*curve(score)*spotMult(sm,c).m)*10)/10;
+// Birds per gun: the number the hunter sees, one decimal. The 0-100 score stays internal.
+// The score maps onto an S curve, not a straight line: bad mornings sit near zero, fair ones run about a third of a
+// good day, and a top weather morning (the 75 weather-only cap) runs about 90% of k. k = birds per gun on a great
+// morning at this spot: the hunter's own answer to start, then pulled toward their logged hunts. Never above the bag limit.
+const sig=x=>1/(1+Math.exp(-(x-CURVE_MID)/CURVE_W));
+const curve=s=>s==null?null:clamp((sig(s)-sig(0))/(sig(100)-sig(0)));
+const bpg=(score,k,limit)=>score==null?null:Math.round(Math.min(limit||BAG_LIMIT,(k||K_DEFAULT)*curve(score))*10)/10;
+function bpgFactor(log,prefs){const sm=spotModel(prefs,log);return {k:sm.k,n:sm.n}}
 // NWS grid series: [{validTime:"2026-12-10T14:00:00+00:00/PT3H", value}] -> {localHourKey: value}
 function isoHours(dur){const m=/^P(?:(\d+)D)?(?:T(?:(\d+)H)?)?/.exec(dur||"");return m?(+(m[1]||0))*24+(+(m[2]||0))||1:1}
 function localKey(date,tz){const p=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(date),g=t=>p.find(x=>x.type===t).value;return `${g("year")}-${g("month")}-${g("day")}T${g("hour")==="24"?"00":g("hour")}`}
@@ -279,14 +361,14 @@ function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42
 // ---------- five mornings and good-morning alerts ----------
 // The next five mornings from the raw feeds. After noon today's morning is over, so the list starts tomorrow.
 // Used by the web app and by the phone app's background check, so both show the same numbers.
-function forecastDays(model,nws,north,rep,pool,nowMs){
+function forecastDays(model,nws,north,rep,pool,nowMs,prefs){
   const tz=model.tz||(nws&&nws.tz), rows=mergeNws(model.rows,nws&&nws.grid,tz), wx=buildDays(rows);
   const dates=Object.keys(wx).sort(), nowKey=localKey(new Date(nowMs),tz), today=nowKey.slice(0,10), late=+nowKey.slice(11,13)>=12;
   const i0=Math.max(1,dates.indexOf(today)+(late?1:0)), days=[];
-  for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north||{},rep,nws&&nws.alerts,pool);
+  for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north||{},rep,nws&&nws.alerts,pool,prefs);
     days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
       f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
-      wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
+      c:r.c,wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
       hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))})}
   return {tz,today,days,next:comingHours(rows,nowKey,8)};
 }
@@ -314,11 +396,11 @@ function morningAlerts(spots,nowMs,opt){
     if(nowMs>=last)continue;
     if(at-nowMs>horizon)continue; // only the next evening: an alert set days ahead could fire on a forecast that has since gone bad
     if(nowMs>=at&&sent.has(id))continue;
-    const b=bpg(d.score,sp.k||4), g=grade(d.score)[0].replace(/\..*$/,"");
+    const b=sp.sm?bpgFor(d.score,sp.sm,d.c):bpg(d.score,sp.k), g=grade(d.score)[0].replace(/\..*$/,""), lim=sp.sm?sp.sm.limit:BAG_LIMIT;
     const wind=d.wind!=null?` ${d.dir!=null?compass(d.dir)+" ":""}wind ${Math.round(d.wind)} mph.`:"";
     out.push({id,spotId:sp.id,date:d.date,at:Math.max(at,nowMs+60000),
       title:`${g} morning tomorrow at ${sp.name}`,
-      body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
+      body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon${b>=lim-1?", limit possible":""}.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
   return {alerts:out,cancel};
 }
-if(typeof module!=="undefined")module.exports={comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
