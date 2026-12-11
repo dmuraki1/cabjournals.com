@@ -244,10 +244,11 @@ const toMph=(v,unit)=>v==null?null:/m_s/.test(unit||"")?v*2.23694:/kn|kt/.test(u
 // Lay the Weather Service grid over the model rows: wind, gusts, direction and sky come from NWS wherever it has them.
 function mergeNws(rows,grid,tz){
   if(!grid)return rows; const P=grid, u=k=>P[k]&&P[k].uom;
-  const ws=expandGrid(P.windSpeed,tz,v=>toMph(v,u("windSpeed"))), wg=expandGrid(P.windGust,tz,v=>toMph(v,u("windGust"))), wd=expandGrid(P.windDirection,tz), sky=expandGrid(P.skyCover,tz), wxs=expandGrid(P.weather,tz);
+  const ws=expandGrid(P.windSpeed,tz,v=>toMph(v,u("windSpeed"))), wg=expandGrid(P.windGust,tz,v=>toMph(v,u("windGust"))), wd=expandGrid(P.windDirection,tz), sky=expandGrid(P.skyCover,tz), wxs=expandGrid(P.weather,tz), vis=expandGrid(P.visibility,tz,v=>v==null?null:/km/.test(u("visibility")||"")?v*.621371:v/1609.34);
   for(const r of rows){const k=r.t.slice(0,13); r.windModel=r.wind;
     if(ws[k]!=null){r.wind=ws[k];r.windSrc="nws"; if(wg[k]!=null)r.gust=Math.max(wg[k],ws[k]); if(wd[k]!=null)r.dir=wd[k]}
-    if(sky[k]!=null)r.cloud=sky[k];
+    if(sky[k]!=null){r.cloud=sky[k];r.skySrc="nws"}
+    if(vis[k]!=null)r.visNws=vis[k];
     const w=Array.isArray(wxs[k])?wxs[k].filter(x=>x&&/fog/.test(x.weather||"")):[];
     if(Array.isArray(wxs[k])){const cv=x=>{const c=x.coverage||"", dense=/heavy/.test(x.intensity||""); // "heavy" is the grid's tag for dense fog
         return /widespread|definite|likely|numerous/.test(c)?1:/areas|scattered/.test(c)?(dense?.75:.6):(dense?.4:.3)};
@@ -287,8 +288,13 @@ function forecastDays(model,nws,north,rep,pool,nowMs){
       f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
       wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
       hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))})}
-  return {tz,today,days};
+  return {tz,today,days,next:comingHours(rows,nowKey,8)};
 }
+// The next n hours at the pin, starting with the current hour: what the sky is forecast to do.
+const skyWord=(cloud,fogCov)=>fogCov>=.6?"Fog":fogCov>0?"Patchy fog":cloud==null?"":cloud<25?"Clear":cloud<60?"Partly cloudy":cloud<88?"Mostly cloudy":"Overcast";
+function comingHours(rows,nowKey,n){
+  return rows.filter(r=>r.t>=nowKey).slice(0,n||8).map(r=>{const fc=r.fogCov!=null?r.fogCov:(r.code===45||r.code===48||(r.vis!=null&&r.vis<1000))?1:0;
+    return {h:+r.t.slice(11,13),cloud:r.cloud,fog:fc,sky:skyWord(r.cloud,fc),visMi:r.visNws!=null?r.visNws:null,w:r.wind,g:r.gust,d:r.dir,src:r.skySrc==="nws"?"nws":"model"}})}
 // Milliseconds for a wall-clock time (date "YYYY-MM-DD", hour, minute) in a time zone.
 function zonedMs(date,h,m,tz){const guess=Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8,10),h,m);
   let t=guess;for(let i=0;i<2;i++){const k=localKey(new Date(t),tz), mm=new Date(t).getUTCMinutes();
@@ -315,4 +321,4 @@ function morningAlerts(spots,nowMs,opt){
       body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
   return {alerts:out,cancel};
 }
-if(typeof module!=="undefined")module.exports={fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

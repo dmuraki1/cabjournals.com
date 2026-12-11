@@ -43,9 +43,9 @@ async function run(){
     const nws=wR.status==="fulfilled"?wR.value:null, north=nR.status==="fulfilled"?nR.value:{};
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
-    const {tz,days}=forecastDays(mR.value,nws,north,rep,pool,Date.now()); // the next five mornings, scored in core.js
+    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now()); // the next five mornings, scored in core.js
     for(const r of days)(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;
-    RES={at:Date.now(),tz,days,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
+    RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
     st.className="status err";
@@ -54,7 +54,7 @@ async function run(){
     else st.textContent="Could not reach the weather service. Check your signal and try again.";
   }finally{BUSY=false}
 }
-const arrow=deg=>{ // points the way the wind is blowing toward
+const arrow=deg=>{ // deg = where the wind comes FROM. The shape points down (south) at 0, so a north wind points south: the way it is headed
   const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("viewBox","0 0 16 16");s.setAttribute("class","ar");s.setAttribute("aria-hidden","true");
   const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("d","M8 14 L3.5 4.5 L8 6.5 L12.5 4.5 Z");p.setAttribute("fill","currentColor");
   p.setAttribute("transform",`rotate(${Math.round(deg||0)} 8 8)`);s.appendChild(p);return s};
@@ -84,7 +84,7 @@ function render(){
   for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":""));
     const col=el("div","col"), gu=el("i","gu"), ba=el("i");
     gu.style.height=Math.round(100*(h.g||0)/top)+"%"; ba.style.height=Math.max(2,Math.round(100*(h.w||0)/top))+"%"; col.append(gu,ba);
-    c.append(el("span","mph",Math.round(h.w||0)),col,arrow((h.d||0)+180),el("span","t",hr12(h.h))); c.title=`${hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}`; hb.appendChild(c)}
+    c.append(el("span","mph",Math.round(h.w||0)),col,arrow(h.d||0),el("span","t",hr12(h.h))); c.title=`${hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}`; hb.appendChild(c)}
   $("hoursCap").textContent=`Miles per hour, 5 AM to noon. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed. Source: ${r.windSrc==="nws"?"National Weather Service forecast grid":"model backup, the Weather Service grid did not load"}.`;
   const fb=$("factors"); fb.textContent="";
   for(const key of Object.keys(WEIGHTS).sort((a,b)=>WEIGHTS[b]-WEIGHTS[a])){const f=r.f[key], row=el("div","factor"+(f?"":" na"));
@@ -93,6 +93,11 @@ function render(){
       el("p","why",f?f.why:key==="local"?"No report yet from you or from members near this spot. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
     fb.appendChild(row)}
   $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${bpg(WEATHER_ONLY_CAP,k.k).toFixed(1)} birds a gun here. Add what you are seeing below to unlock the top of the scale.`;
+  const cb=$("coming"); cb.textContent=""; $("comingBox").hidden=!(RES.next&&RES.next.length);
+  for(const h of RES.next||[]){const c=el("div","ch"+(h.fog>=.6?" fg":h.fog>0?" pf":h.cloud>=88?" oc":h.cloud>=60?" mc":h.cloud>=25?" pc":" cl"));
+    c.append(el("span","t",hr12(h.h)),el("span","sw",""),el("span","sk",h.sky),el("span","pc2",h.cloud!=null?Math.round(h.cloud)+"%":""),el("span","vs",h.visMi!=null?(h.visMi>=9.5?"10+ mi":(h.visMi<1?h.visMi.toFixed(2):h.visMi.toFixed(1))+" mi"):""),el("span","wn",h.w!=null?`${compass(h.d||0)} ${Math.round(h.w)}`:""));
+    cb.appendChild(c)}
+  $("comingCap").textContent=RES.next&&RES.next.length?`Each column is one hour: sky, cloud cover, visibility where the forecast gives it, and wind in mph. Source: ${RES.next.some(h=>h.src==="nws")?"National Weather Service hourly forecast for your pin":"model backup, the Weather Service grid did not load"}. This is a forecast, the picture above is what is there now.`:"";
   const nb=$("now"); nb.textContent="";
   if(RES.obs){const o=RES.obs;
     nb.append(el("span","big",`${Math.round(o.wind)} mph`),el("span",null,`from the ${o.dir!=null?compass(o.dir):"?"}${o.gust?`, gusts ${Math.round(o.gust)}`:""}`),

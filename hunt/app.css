@@ -126,3 +126,11 @@ label.chk input{width:20px;height:20px;flex:none}
 .shot{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper-2)}
 .shot img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--paper-2)}
 .shot figcaption{font-size:.8rem;padding:6px 8px}
+
+/* next few hours: one column per hour, swatch color = sky */
+.coming{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(58px,1fr);gap:4px}
+.ch{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.72rem;text-align:center;font-variant-numeric:tabular-nums;min-width:0}
+.ch .t{color:var(--ink-soft)}.ch .sk{font-weight:700;line-height:1.15;min-height:2.3em}.ch .vs,.ch .wn{color:var(--ink-soft)}
+.ch .sw{width:100%;height:22px;border-radius:4px;border:1px solid rgba(128,128,128,.35)}
+.ch.cl .sw{background:#5aa7e0}.ch.pc .sw{background:linear-gradient(90deg,#5aa7e0 55%,#d9dde0 55%)}.ch.mc .sw{background:linear-gradient(90deg,#5aa7e0 22%,#c3c8cc 22%)}
+.ch.oc .sw{background:#9aa1a7}.ch.pf .sw{background:repeating-linear-gradient(90deg,#b9c4cc 0 6px,#e9edf0 6px 12px)}.ch.fg .sw{background:#e9edf0}
