@@ -39,6 +39,26 @@
     <p id="status" class="status" role="status"></p>
     <div id="days" class="days"></div>
 
+    <section id="repP" class="panel" hidden>
+      <h2>What are you seeing?</h2>
+      <p class="muted">Birds in the area are half the hunt and no forecast knows them better than you. Your report counts for six days.</p>
+      <div class="row">
+        <label class="grow" for="repLvl">Birds around your spot
+          <select id="repLvl">
+            <option value="">No report</option>
+            <option value="dead">Dead, almost no birds</option>
+            <option value="veryslow">Very few birds</option>
+            <option value="slow">Slow, a few working</option>
+            <option value="average">Average</option>
+            <option value="good">Good numbers</option>
+            <option value="hot">Loaded with birds</option>
+          </select></label>
+        <label for="repDate">Seen on<input id="repDate" type="date"></label>
+        <button class="btn" id="repSave" type="button">Save report</button>
+      </div>
+      <p id="repMsg" class="small muted"></p>
+    </section>
+
     <section id="fogP" class="panel" hidden>
       <h2>Fog at your spot right now</h2>
       <div id="fogMap" class="fogmap" aria-label="Satellite fog map around your spot. The red dot is your spot."></div>
@@ -74,25 +94,6 @@
       <div id="now" class="now"></div>
     </section>
 
-    <section id="repP" class="panel" hidden>
-      <h2>What are you seeing?</h2>
-      <p class="muted">Birds in the area are half the hunt and no forecast knows them better than you. Your report counts for six days.</p>
-      <div class="row">
-        <label class="grow" for="repLvl">Birds around your spot
-          <select id="repLvl">
-            <option value="">No report</option>
-            <option value="dead">Dead, almost no birds</option>
-            <option value="veryslow">Very few birds</option>
-            <option value="slow">Slow, a few working</option>
-            <option value="average">Average</option>
-            <option value="good">Good numbers</option>
-            <option value="hot">Loaded with birds</option>
-          </select></label>
-        <label for="repDate">Seen on<input id="repDate" type="date"></label>
-        <button class="btn" id="repSave" type="button">Save report</button>
-      </div>
-      <p id="repMsg" class="small muted"></p>
-    </section>
     <p id="src" class="small muted src"></p>
   </section>
 
