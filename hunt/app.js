@@ -142,9 +142,9 @@ async function latestFrame(sat,lat,lon){ // ask for the last two hours of frames
   const ok=await Promise.all(cand.map(t=>probe(gibsUrl(sat,t).replace("{z}/{y}/{x}",`7/${y}/${x}`),12000)));
   const i=ok.indexOf(true);return i<0?null:cand[i]}
 const fogClock=iso=>{const d=new Date(iso), ago=Math.round((Date.now()-d)/6e4);
-  return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",timeZone:(RES&&RES.spotId===S.active&&RES.tz)||undefined})+` (${ago<90?ago+" min":Math.round(ago/60)+" hr"} ago)`};
+  return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",timeZone:(RES&&RES.spotId===S.active&&RES.tz)||undefined})+` (${ago<90?ago+" min":Math.floor(ago/60)+" hr "+(ago%60)+" min"} ago)`};
 function fogLayer(t){if(!FOG.layers[t])FOG.layers[t]=L.tileLayer(gibsUrl(FOG.sat,t),{maxNativeZoom:7,maxZoom:11,minZoom:4,opacity:0,
-  attribution:`Satellite: NOAA GOES-${FOG.sat} GeoColor (CIRA), NASA GIBS`}).addTo(FOG.map);return FOG.layers[t]}
+  attribution:`Satellite: GOES-${FOG.sat} GeoColor, CIRA/NOAA, via NASA GIBS`}).addTo(FOG.map);return FOG.layers[t]}
 function fogShow(t){for(const k in FOG.layers)FOG.layers[k].setOpacity(k===t?.82:0);$("fogTime").textContent=`GOES-${FOG.sat} picture from ${fogClock(t)}.`}
 function fogStop(){if(FOG.timer){clearInterval(FOG.timer);FOG.timer=null}$("fogPlay").textContent="Play last 2 hours";$("fogPlay").setAttribute("aria-pressed","false");if(FOG.times.length)fogShow(FOG.times[FOG.times.length-1])}
 $("fogPlay").onclick=()=>{if(!FOG.map||!FOG.times.length)return; if(FOG.timer){fogStop();return}
