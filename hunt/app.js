@@ -6,7 +6,20 @@ const KEY="cabhunt1";
 const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},last:{},cams:{}});
 let S=blank();
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+// The active spot also rides in the page address (#spot=lat,lon,name). The part after # never leaves the phone,
+// and it brings the spot back when the phone's browser storage is empty: private tabs, links opened inside another
+// app, Safari vs home-screen copies, or iOS clearing site data.
+const spotHash=sp=>sp?"#spot="+sp.lat.toFixed(5)+","+sp.lon.toFixed(5)+","+encodeURIComponent(sp.name):"";
+const setHash=()=>{try{const sp=S.spots.find(s=>s.id===S.active), h=spotHash(sp);
+  if(location.hash!==h)history.replaceState(null,"",location.pathname+location.search+h)}catch(e){}};
+(function fromHash(){const m=/^#spot=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),?(.*)$/.exec(location.hash||"");if(!m)return;
+  const lat=+m[1],lon=+m[2];let name="My blind";try{name=decodeURIComponent(m[3])||name}catch(e){}
+  if(!(lat>17&&lat<72&&lon<-64&&lon>-180))return;
+  let sp=S.spots.find(s=>Math.abs(s.lat-lat)<1e-4&&Math.abs(s.lon-lon)<1e-4);
+  if(!sp){sp={id:"s"+Date.now().toString(36),name:name.slice(0,60),lat,lon};S.spots.push(sp)}
+  S.active=sp.id;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}})();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()};
 const spot=()=>S.spots.find(s=>s.id===S.active)||null;
 const todayIn=tz=>{try{return new Date().toLocaleDateString("en-CA",tz?{timeZone:tz}:undefined)}catch(e){return new Date().toLocaleDateString("en-CA")}};
 const fmtTime=(d,tz)=>{try{return new Date(d).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit",timeZone:tz||undefined})}catch(e){return ""}};
@@ -170,7 +183,7 @@ async function fogStations(lat,lon,tz){
   return rows.filter(Boolean)}
 function fogTable(rows){const t=$("fogObs"); t.textContent="";
   if(!rows.length){$("fogSum").textContent="No nearby Weather Service station has reported in the last 3 hours.";return}
-  const r=fogRead(rows); $("fogSum").textContent=r?r.text:"";
+  const r=fogRead(rows); $("fogSum").textContent=r?r.text:"None of these stations measures visibility or cloud height, so use the satellite map for fog here.";
   const hd=el("tr");["Station","Miles","Elev.","Visibility","Ceiling","Temp"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
   for(const s of rows){const tr=el("tr");
     [s.name,Math.round(s.mi),s.elevFt!=null?s.elevFt.toLocaleString()+" ft":"",s.visMi==null?"":s.visMi>=9.5?"10+ mi":(s.visMi<1?s.visMi.toFixed(2):s.visMi.toFixed(1))+" mi",
@@ -297,6 +310,7 @@ if("serviceWorker" in navigator&&location.protocol==="https:"){
 if(window.caches)caches.keys().then(ks=>{const v=ks.find(k=>/^cabhunt-v/.test(k));if(v)$("appVer").textContent="App version "+v.slice(9)+"."}).catch(()=>{});
 
 // ---------- boot ----------
+setHash();
 if(spot()&&S.last[S.active])RES=S.last[S.active];
 render();
 if(spot()){run();fogRun()}
