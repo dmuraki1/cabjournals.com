@@ -25,6 +25,12 @@ const setHash=()=>{try{const sp=S.spots.find(s=>s.id===S.active), h=spotHash(sp)
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()};
 const spot=()=>S.spots.find(s=>s.id===S.active)||null;
+// Free or paid. members.js keeps the paid flag from the account; before it loads, use the last one seen on this phone.
+const plan=()=>planOf(typeof member==="function"?member():(()=>{try{return !!(JSON.parse(localStorage.getItem("cabhunt1_prof")||"null")||{}).is_subscriber}catch(e){return false}})());
+const prefsFor=id=>plan().prefs?S.prefs[id]:undefined; // free accounts score with the stock rules
+const canOpen=sp=>!!sp&&spotOpen(S.spots,sp.id,plan());
+// Everyone signs in first. A session already on the phone counts, even with no signal.
+const GATED=()=>{if(typeof AUTH!=="undefined")return !AUTH;try{return !JSON.parse(localStorage.getItem("cabhunt1_auth")||"null")&&!AUTH_HASH}catch(e){return true}};
 const todayIn=tz=>{try{return new Date().toLocaleDateString("en-CA",tz?{timeZone:tz}:undefined)}catch(e){return new Date().toLocaleDateString("en-CA")}};
 const fmtTime=(d,tz)=>{try{return new Date(d).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit",timeZone:tz||undefined})}catch(e){return ""}};
 const hr12=h=>(h%12||12)+(h<12?"a":"p");
@@ -34,7 +40,7 @@ const hr12=h=>(h%12||12)+(h<12?"a":"p");
 // ---------- forecast ----------
 let RES=null, SEL=0, BUSY=false;
 async function run(){
-  const sp=spot(); if(!sp||BUSY)return; BUSY=true;
+  const sp=spot(); if(!sp||BUSY||GATED()||!canOpen(sp))return; BUSY=true;
   const st=$("status"); st.className="status"; st.textContent="Pulling the Weather Service forecast for "+sp.name+"...";
   const lat=sp.lat.toFixed(4), lon=sp.lon.toFixed(4);
   try{
@@ -43,7 +49,7 @@ async function run(){
     const nws=wR.status==="fulfilled"?wR.value:null, north=nR.status==="fulfilled"?nR.value:{};
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
-    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id]); // the next five mornings, scored in core.js with this spot's settings
+    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),prefsFor(sp.id)); // the next five mornings, scored in core.js with this spot's settings
     for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c}
     RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
@@ -59,15 +65,20 @@ const arrow=deg=>{ // deg = where the wind comes FROM. The shape points down (so
   const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("d","M8 14 L3.5 4.5 L8 6.5 L12.5 4.5 Z");p.setAttribute("fill","currentColor");
   p.setAttribute("transform",`rotate(${Math.round(deg||0)} 8 8)`);s.appendChild(p);return s};
 function render(){
-  const sp=spot(); $("spotName").textContent=sp?sp.name:"Pick a spot";
-  $("welcome").hidden=!!sp; $("fogP").hidden=!sp;
-  const has=!!(RES&&sp&&RES.spotId===sp.id);
-  for(const id of ["dayP","nowP","repP","prefP"])$(id).hidden=!has;
+  const sp=spot(), P=plan(), open=canOpen(sp); $("spotName").textContent=sp?sp.name:"Pick a spot";
+  $("welcome").hidden=!!sp; $("fogP").hidden=!sp||!open||!P.fog; $("upP").hidden=!sp||P.name==="paid";
+  const has=!!(RES&&sp&&open&&RES.spotId===sp.id);
+  for(const id of ["dayP","nowP","repP"])$(id).hidden=!has; $("prefP").hidden=!has||!P.prefs;
   const box=$("days"); box.textContent=""; $("src").textContent="";
+  if(sp&&!open){const st=$("status");st.className="status";st.textContent=`Free accounts keep one spot. Open ${openSpots(S.spots,P).map(s=>s.name).join(", ")||"your first spot"} from the Spot tab, or become a member for every blind you hunt.`}
   if(!has)return;
-  const sm=spotModel(S.prefs[sp.id],S.log[sp.id]), B=(score,r)=>bpgFor(score,sm,r.c);
-  renderPrefs(sp,sm);
+  const sm=spotModel(prefsFor(sp.id),S.log[sp.id]), B=(score,r)=>bpgFor(score,sm,r.c);
+  if(P.prefs)renderPrefs(sp,sm);
+  if(SEL>=P.days)SEL=0;
   RES.days.forEach((r,i)=>{
+    if(i>=P.days){const lk=el("button","day lock");lk.type="button";const dd=new Date(r.date+"T12:00");
+      lk.append(el("span","d",dd.toLocaleDateString([], {weekday:"short",month:"numeric",day:"numeric"})),el("span","sc","Members only"),el("span","rg","All five mornings come with membership"));
+      lk.onclick=()=>$("upP").scrollIntoView({behavior:"smooth",block:"center"});box.appendChild(lk);return}
     const b=el("button","day"); b.type="button"; b.setAttribute("aria-pressed",i===SEL);
     const dd=new Date(r.date+"T12:00"), g=grade(r.score);
     b.append(el("span","d",i===0&&r.date===todayIn(RES.tz)?"Today":dd.toLocaleDateString([], {weekday:"short",month:"numeric",day:"numeric"})),
@@ -177,7 +188,7 @@ function fogCamsShow(list,err){const box=$("cams"); box.textContent=""; $("camsB
     const cap=el("figcaption",null,`${c.name}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
   $("camCap").textContent="Caltrans highway cameras, refreshed every few minutes. Dark before first light."}
 async function fogRun(force){
-  const sp=spot(); if(!sp||FOG.busy)return; const same=FOG.spot===sp.id+":"+sp.lat+","+sp.lon;
+  const sp=spot(); if(!sp||FOG.busy||!plan().fog||!canOpen(sp))return; const same=FOG.spot===sp.id+":"+sp.lat+","+sp.lon;
   if(same&&!force&&Date.now()-FOG.at<8*6e4)return;
   FOG.busy=true; FOG.spot=sp.id+":"+sp.lat+","+sp.lon; FOG.at=Date.now(); fogStop();
   const lat=sp.lat.toFixed(4), lon=sp.lon.toFixed(4), ss=starSector(sp.lat,sp.lon);
@@ -197,7 +208,8 @@ async function fogRun(force){
 }
 
 // ---------- tabs ----------
-function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
+function show(v){if(GATED())v="auth"; document.body.classList.toggle("gated",v==="auth");
+  for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
   window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
@@ -232,12 +244,19 @@ $("spotSave").onclick=()=>{const m=$("spotMsg"), name=$("spotInput").value.trim(
   if(!PICK){m.textContent="Tap the map to drop a pin first.";return}
   if(PICK.lat<17||PICK.lat>72||PICK.lon>-64||PICK.lon<-180){m.textContent="That pin is outside National Weather Service coverage. Pick a spot in the United States.";return}
   let sp=S.spots.find(s=>s.name.toLowerCase()===name.toLowerCase());
+  const P=plan();
+  if(!sp&&S.spots.length>=P.spots){ // free account adding a second spot: offer to move the one it has
+    const btn=$("spotSave");
+    if(btn.dataset.sure!=="1"){btn.dataset.sure="1";btn.textContent="Tap again to move your spot here";
+      m.textContent=`Free accounts keep one spot. Tap again to move ${openSpots(S.spots,P)[0].name} to this pin and rename it ${name}. Members keep every blind they hunt.`;return}
+    btn.dataset.sure="";btn.textContent="Save spot";sp=openSpots(S.spots,P)[0];sp.name=name;
+    for(const k of ["reports","scores","conds","last","cams"])if(S[k])delete S[k][sp.id]}
   if(sp){sp.lat=PICK.lat;sp.lon=PICK.lon;delete S.last[sp.id]}else{sp={id:"s"+Date.now().toString(36),name,lat:PICK.lat,lon:PICK.lon};S.spots.push(sp)}
   S.active=sp.id; persist(); if(typeof cloudSpotSaved==="function")cloudSpotSaved(sp).then(persist); RES=null; m.textContent=""; render(); show("forecast"); run()};
 function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hidden=!S.spots.length;
   for(const s of S.spots){const li=el("li"), nm=el("span","nm",s.name), acts=el("span","acts");
     nm.appendChild(el("small",null,s.id===S.active?"Showing now":`${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}`));
-    const use=el("button","btn ghost","Show"); use.type="button"; use.onclick=()=>{S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
+    const use=el("button","btn ghost",spotOpen(S.spots,s.id,plan())?"Show":"Members"); use.type="button"; use.onclick=()=>{if(!spotOpen(S.spots,s.id,plan())){$("spotMsg").textContent="Free accounts keep one spot, the first in this list. Members open every blind they hunt.";return}S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
     const del=el("button","btn danger","Remove"); del.type="button";
     del.onclick=()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again to remove";return}
       if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","conds","prefs","last","cams"])if(S[k])delete S[k][s.id];
@@ -306,9 +325,11 @@ if(window.caches)caches.keys().then(ks=>{const v=ks.find(k=>/^cabhunt-v/.test(k)
 
 // ---------- boot ----------
 setHash();
+if(spot()&&!canOpen(spot())&&S.spots.length){S.active=openSpots(S.spots,plan())[0].id;persist()} // a free account lands on its one spot
 if(spot()&&S.last[S.active])RES=S.last[S.active];
 render();
-if(spot()){run();fogRun()}
+if(GATED())show("auth");
+else if(spot()){run();fogRun()}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)return; if(STALE){location.reload();return}
   if(SWREG)SWREG.update().catch(()=>{}); if(spot()&&!$("v-forecast").hidden)fogRun();
   if(spot()&&(!RES||Date.now()-RES.at>30*60000))run()});

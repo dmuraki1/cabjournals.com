@@ -27,6 +27,52 @@
 </header>
 
 <main class="wrap">
+  <!-- Account gate: everyone signs in before the forecast -->
+  <section id="v-auth" class="view" hidden>
+    <div class="panel">
+      <div class="hero"><img src="logo.png" alt="CAB Limits, cast and blast" width="720" height="555"></div>
+      <h1>Know the morning before you set the alarm.</h1>
+      <p>Birds per gun for your blind, built on wind straight from the National Weather Service. Make a free account to start.</p>
+      <div class="seg" role="tablist" aria-label="Account">
+        <button type="button" id="auUpTab" role="tab" aria-selected="true">Create account</button>
+        <button type="button" id="auInTab" role="tab" aria-selected="false">Sign in</button>
+      </div>
+      <form id="auUp" autocomplete="on" novalidate>
+        <label for="suUser">Username<input id="suUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="3 to 20 letters, numbers or _"></label>
+        <p class="small muted">Only you see your username. It is never shown on reports or photos.</p>
+        <label for="suEmail">Email<input id="suEmail" type="email" autocomplete="email" inputmode="email"></label>
+        <p class="small muted">For your sign-up code and password resets. Never shared.</p>
+        <label for="suPass">Password<input id="suPass" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+        <label class="chk"><input id="suShow" type="checkbox"> Show password</label>
+        <div class="row"><button class="btn" id="suGo" type="submit">Create free account</button></div>
+        <div id="suCodeRow" hidden>
+          <p class="small">We emailed a 6 digit code to finish. Check spam too.</p>
+          <div class="row">
+            <label class="grow" for="suCode">Code<input id="suCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+            <button class="btn" id="suVerify" type="button">Finish</button>
+          </div>
+        </div>
+      </form>
+      <form id="auIn" autocomplete="on" novalidate hidden>
+        <label for="siUser">Username or email<input id="siUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <label for="siPass">Password<input id="siPass" type="password" autocomplete="current-password" maxlength="72"></label>
+        <div class="row"><button class="btn" id="siGo" type="submit">Sign in</button><button class="btn ghost" id="rsOpen" type="button">Forgot password</button></div>
+        <div id="rsBox" hidden>
+          <p class="small">We will email you a code. Then pick a new password.</p>
+          <label for="rsEmail">Email on the account<input id="rsEmail" type="email" autocomplete="email" inputmode="email"></label>
+          <div class="row"><button class="btn ghost" id="rsSend" type="button">Email me a code</button></div>
+          <div id="rsCodeRow" hidden>
+            <label for="rsCode">Code<input id="rsCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+            <label for="rsPass">New password<input id="rsPass" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+            <div class="row"><button class="btn" id="rsGo" type="button">Set password and sign in</button></div>
+          </div>
+        </div>
+      </form>
+      <p id="auMsg" class="small" role="status"></p>
+      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
+    </div>
+  </section>
+
   <!-- Forecast -->
   <section id="v-forecast" class="view">
     <div id="welcome" class="panel" hidden>
@@ -38,6 +84,18 @@
     </div>
     <p id="status" class="status" role="status"></p>
     <div id="days" class="days"></div>
+
+    <section id="upP" class="panel up" hidden>
+      <h2>Members get the whole picture</h2>
+      <ul class="ticks">
+        <li>All five mornings, not just today and tomorrow</li>
+        <li>Every blind you hunt, saved to your account</li>
+        <li>What works at this spot: your wind, sky and bag settings, checked by your log</li>
+        <li>Satellite fog view and the next few hours of sky</li>
+        <li>Birds near you: member hunts by 10 mile zone, and photos</li>
+      </ul>
+      <p class="small muted" id="upHow">Membership is in beta and invite only. Email <a href="mailto:hunt@cabjournals.com?subject=CAB%20Limits%20membership">hunt@cabjournals.com</a> to get on the list.</p>
+    </section>
 
     <section id="repP" class="panel" hidden>
       <h2>What are you seeing?</h2>
@@ -190,18 +248,19 @@
     </div>
     <div class="panel">
       <h2>Your account</h2>
-      <div id="acOut">
-        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password.</p>
-        <label for="acEmail">Email<input id="acEmail" type="email" autocomplete="email" inputmode="email"></label>
-        <div class="row"><button class="btn" id="acSend" type="button">Email me a code</button></div>
-        <div id="acCodeRow" class="row" hidden>
-          <label class="grow" for="acCode">Code<input id="acCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
-          <button class="btn" id="acGo" type="button">Sign in</button>
-        </div>
-      </div>
       <div id="acIn" hidden>
         <p id="acWho"></p>
         <p id="acStatus" class="muted"></p>
+        <div class="row">
+          <label class="grow" for="acUser">Username<input id="acUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"></label>
+          <button class="btn ghost" id="acSaveUser" type="button">Save</button>
+        </div>
+        <p id="acUserMsg" class="small muted">Only you see it. You can sign in with it or your email.</p>
+        <div class="row">
+          <label class="grow" for="acPw">New password<input id="acPw" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+          <button class="btn ghost" id="acSavePw" type="button">Set</button>
+        </div>
+        <p id="acPwMsg" class="small muted"></p>
         <div class="row">
           <label class="grow" for="acName">Name on your posts<input id="acName" type="text" maxlength="40" placeholder="Shown unless you post anonymously"></label>
           <button class="btn ghost" id="acSaveName" type="button">Save</button>
