@@ -1,0 +1,106 @@
+/* Layout: one phone-width column, sticky brand bar on top, tab bar on the bottom. CAB Limits site palette. */
+:root{
+  --ink:#1B2A1F;--ink-soft:#4F5F53;--paper:#F7F4EC;--paper-2:#EDE8DB;--panel:#FFFDF7;--moss:#2F4A3A;--rust:#B5532A;--line:#D9D2C0;--band:#1F3328;--band-ink:#EDE8DB;
+  --good:#2F7D4A;--ok:#A87A12;--bad:#B1452F;--on:#FFFDF7;
+  --display:"Roboto Slab",Rockwell,Georgia,serif;--body:"Public Sans","Segoe UI",Roboto,system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --ink:#EDE8DB;--ink-soft:#B7B3A4;--paper:#131A15;--paper-2:#1C261F;--panel:#1A231D;--moss:#8FBF9F;--rust:#E08A5E;--line:#2E3B32;--band:#0E1511;--band-ink:#EDE8DB;
+  --good:#5CC27F;--ok:#E0B94A;--bad:#E2765F;--on:#101612;color-scheme:dark}}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--body);padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+.wrap{max-width:44rem;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{position:sticky;top:0;z-index:1000;background:var(--band);color:var(--band-ink);padding-top:env(safe-area-inset-top,0px)}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:10px}
+.brand b{display:block;font:900 1.15rem/1 var(--display);letter-spacing:.04em}
+.brand span{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;opacity:.75}
+.spotbtn{display:flex;align-items:center;gap:6px;min-width:0;max-width:60%;font:700 .95rem var(--body);color:var(--band-ink);background:transparent;border:1px solid rgba(237,232,219,.35);border-radius:6px;padding:8px 10px;cursor:pointer}
+.spotbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spotbtn svg{flex:none}
+main{padding-block:14px;display:block}
+.view{display:flex;flex-direction:column;gap:14px}
+h1{font:900 1.7rem/1.1 var(--display);margin:0 0 10px;text-wrap:balance}
+h2{font:700 1.2rem/1.2 var(--display);margin:0 0 6px;text-wrap:balance}
+h3{font:800 .78rem/1.2 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);margin:18px 0 8px}
+p{margin:0 0 10px}
+.muted{color:var(--ink-soft)}.small{font-size:.84rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+.panel>:last-child{margin-bottom:0}
+.status{margin:0;font-size:.9rem;color:var(--ink-soft);min-height:1.4em}
+.status.err{color:var(--bad);font-weight:700}
+.btn{font:700 .95rem var(--body);min-height:44px;padding:10px 16px;border-radius:6px;border:1px solid var(--moss);background:var(--moss);color:var(--on);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--moss)}
+.btn:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--rust);outline-offset:2px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);min-width:0}
+input,select{font:400 1rem var(--body);letter-spacing:0;text-transform:none;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);width:100%;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
+.grow{flex:1 1 12rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:10px;margin:10px 0}
+
+/* Day cards: a sideways strip on a phone, five across when there is room */
+.days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(8.6rem,1fr);gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;min-width:0}
+.days:empty{display:none}
+.day{scroll-snap-align:start;text-align:left;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
+.day[aria-pressed="true"]{border-color:var(--moss);box-shadow:inset 0 0 0 2px var(--moss)}
+.day .d{font:800 .74rem var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft)}
+.day .sc{font:900 2.6rem/1 var(--display);font-variant-numeric:tabular-nums}
+.day .rg{font-size:.78rem;color:var(--ink-soft);font-variant-numeric:tabular-nums;min-height:1.2em}
+.pill{align-self:flex-start;font-size:.74rem;font-weight:800;padding:2px 8px;border-radius:99px;color:var(--on)}
+.g{background:var(--good)}.o{background:var(--ok)}.b{background:var(--bad)}
+.day .w{font-size:.86rem;font-weight:700;margin-top:4px}
+.day .fg{font-size:.78rem;color:var(--ink-soft)}
+
+/* Hourly wind: one column per hour, bar height to a shared mph scale */
+.hours{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;align-items:end;min-width:0}
+.hr{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.72rem;font-variant-numeric:tabular-nums;min-width:0}
+.hr .mph{font-weight:800;font-size:.86rem}
+.hr .col{width:100%;height:84px;display:flex;align-items:flex-end;background:var(--paper-2);border-radius:4px;overflow:hidden;position:relative}
+.hr .col i{display:block;width:100%;background:var(--moss)}
+.hr .col i.gu{position:absolute;left:0;bottom:0;background:var(--moss);opacity:.28}
+.hr.lt .col i:not(.gu){background:var(--ink-soft)}
+.hr .ar{width:16px;height:16px;color:var(--rust)}
+.hr .t{color:var(--ink-soft)}
+.hr.out{opacity:.55}
+
+.factor{display:grid;grid-template-columns:1fr 3.2rem;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.factor:first-child{border-top:0}
+.factor .fn{font-weight:700}
+.factor .fw{text-align:right;font-size:.84rem;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+.factor .fb{grid-column:1/3;height:8px;background:var(--paper-2);border-radius:4px;overflow:hidden}
+.factor .fb i{display:block;height:100%;background:var(--moss)}
+.factor .why{grid-column:1/3;font-size:.88rem;color:var(--ink-soft);margin:0}
+.factor.na{opacity:.6}
+
+.now{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.now .big{font:900 2rem/1 var(--display);font-variant-numeric:tabular-nums}
+.now .meta{flex:1 1 100%;font-size:.86rem;color:var(--ink-soft)}
+.src{padding:0 2px}
+
+.map{height:min(58vh,420px);border-radius:8px;border:1px solid var(--line);margin:10px 0;background:var(--paper-2);z-index:0}
+.pin{width:22px;height:22px;border-radius:50%;background:#E5432F;border:3px solid #fff;box-shadow:0 0 0 2px #1B2A1F}
+.list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:8px}
+.list li{display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+.list .nm{font-weight:700;min-width:0;overflow-wrap:anywhere}
+.list .nm small{display:block;font-weight:400;color:var(--ink-soft)}
+.list .acts{display:flex;gap:6px;flex:none}
+.list .btn{min-height:40px;padding:6px 10px;font-size:.85rem}
+.btn.danger{border-color:var(--bad);background:transparent;color:var(--bad)}
+
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.88rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td:last-child{white-space:normal;min-width:9rem}
+.prose{max-width:65ch}
+.prose h2{margin-top:18px}.prose h2:first-child{margin-top:0}
+dl{margin:0}dt{font-weight:800;margin-top:10px;display:flex;justify-content:space-between;gap:10px}
+dt span{font-variant-numeric:tabular-nums;color:var(--rust)}dd{margin:2px 0 0;color:var(--ink-soft)}
+
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabrow{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding-block:6px}
+.tabs button{font:700 .82rem var(--body);min-height:48px;border:0;border-radius:6px;background:transparent;color:var(--ink-soft);cursor:pointer}
+.tabs button[aria-current="page"]{color:var(--on);background:var(--moss)}
+@media (prefers-reduced-motion:no-preference){.fb i,.hr .col i{transition:all .25s ease}}
