@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>CAB Limits Hunt Forecast</title>
 <meta name="description" content="Drop a pin on your blind and get a duck hunt forecast for the next five mornings, with wind straight from the National Weather Service.">
-<meta name="theme-color" content="#1F3328">
+<meta name="theme-color" content="#2F3A2B">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -14,14 +14,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;700;800&family=Roboto+Slab:wght@700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Oswald:wght@500;600;700&family=Public+Sans:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="top">
   <div class="wrap bar">
-    <div class="brand"><b>CAB LIMITS</b><span>Hunt forecast</span></div>
+    <div class="brand"><img src="logo-mark.png" alt="CAB Limits" width="59" height="40"><span>Hunt<br>forecast</span></div>
     <button class="spotbtn" id="spotBtn" type="button" aria-label="Change spot"><span id="spotName">Pick a spot</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </div>
 </header>
@@ -30,6 +30,7 @@
   <!-- Forecast -->
   <section id="v-forecast" class="view">
     <div id="welcome" class="panel" hidden>
+      <div class="hero"><img src="logo.png" alt="CAB Limits, cast and blast" width="720" height="555"></div>
       <h1>Know the morning before you set the alarm.</h1>
       <p>Drop a pin on your blind. You get a birds per gun forecast for each of the next five mornings, 6 AM to noon, built on wind, fog, the storm cycle, cold up north and the moon.</p>
       <p>Wind comes straight from the National Weather Service forecast for that exact spot.</p>
