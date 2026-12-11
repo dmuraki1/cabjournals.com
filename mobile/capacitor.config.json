@@ -2,12 +2,12 @@
   "appId": "com.cabjournals.hunt",
   "appName": "CAB Limits Hunt",
   "webDir": "www",
-  "backgroundColor": "#131A15",
+  "backgroundColor": "#171C15",
   "ios": { "contentInset": "never", "limitsNavigationsToAppBoundDomains": false },
   "android": { "allowMixedContent": false },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 1500, "launchAutoHide": false, "backgroundColor": "#131A15", "showSpinner": false },
-    "LocalNotifications": { "smallIcon": "ic_stat_cab", "iconColor": "#E08A5C" },
+    "SplashScreen": { "launchShowDuration": 1500, "launchAutoHide": false, "backgroundColor": "#171C15", "showSpinner": false },
+    "LocalNotifications": { "smallIcon": "ic_stat_cab", "iconColor": "#FC6736" },
     "BackgroundRunner": {
       "label": "com.cabjournals.hunt.refresh",
       "src": "runners/hunt.js",

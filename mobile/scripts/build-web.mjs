@@ -6,7 +6,7 @@ import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 const here=dirname(fileURLToPath(import.meta.url)), root=join(here,".."), hunt=join(root,"..","hunt"), www=join(root,"www"), nm=join(root,"node_modules");
 rmSync(www,{recursive:true,force:true}); mkdirSync(join(www,"vendor","fonts"),{recursive:true}); mkdirSync(join(www,"runners"));
-for(const f of ["app.css","core.js","feeds.js","app.js","members.js","privacy.html","icon-192.png","icon-512.png"])cpSync(join(hunt,f),join(www,f));
+for(const f of ["app.css","core.js","feeds.js","app.js","members.js","privacy.html","icon-192.png","icon-512.png","logo.png","logo-mark.png"])cpSync(join(hunt,f),join(www,f));
 cpSync(join(root,"native","native.js"),join(www,"native.js"));
 // Leaflet, same version the web app loads from the CDN.
 cpSync(join(nm,"leaflet","dist","leaflet.js"),join(www,"vendor","leaflet.js"));
@@ -14,11 +14,10 @@ cpSync(join(nm,"leaflet","dist","leaflet.css"),join(www,"vendor","leaflet.css"))
 cpSync(join(nm,"leaflet","dist","images"),join(www,"vendor","images"),{recursive:true});
 // Fonts (SIL Open Font License), latin only, the weights the app uses.
 let fontCss="";
-for(const [pkg,weights] of [["public-sans",[400,500,700,800]],["roboto-slab",[700,900]]]){
+for(const [pkg,fam,weights] of [["public-sans","Public Sans",[400,500,700,800]],["oswald","Oswald",[500,600,700]],["alfa-slab-one","Alfa Slab One",[400]]]){
   const files=readdirSync(join(nm,"@fontsource",pkg,"files"));
   for(const w of weights){const f=`${pkg}-latin-${w}-normal.woff2`;if(!files.includes(f))throw new Error("missing font "+f);
     cpSync(join(nm,"@fontsource",pkg,"files",f),join(www,"vendor","fonts",f));
-    const fam=pkg==="public-sans"?"Public Sans":"Roboto Slab";
     fontCss+=`@font-face{font-family:'${fam}';font-style:normal;font-display:swap;font-weight:${w};src:url(fonts/${f}) format('woff2')}\n`}}
 wr(join(www,"vendor","fonts.css"),fontCss);
 // index.html: local copies instead of CDNs, no web manifest, native.js last.

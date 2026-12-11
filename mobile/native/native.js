@@ -10,7 +10,7 @@
   // Store build: no "add to home screen" instructions, and the version comes from the app itself.
   for(const id of ["installTxt","installBtn"]){const e=$(id);if(e)e.hidden=true}
   if(P.App)P.App.getInfo().then(i=>{$("appVer").textContent=`App version ${i.version} (${i.build}).`}).catch(()=>{});
-  if(P.StatusBar)P.StatusBar.setBackgroundColor&&P.StatusBar.setBackgroundColor({color:"#1F3328"}).catch(()=>{});
+  if(P.StatusBar)P.StatusBar.setBackgroundColor&&P.StatusBar.setBackgroundColor({color:"#2F3A2B"}).catch(()=>{});
   if(P.SplashScreen)P.SplashScreen.hide().catch(()=>{});
 
   // ---------- alert settings ----------

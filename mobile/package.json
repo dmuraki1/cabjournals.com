@@ -17,8 +17,9 @@
     "@capacitor/local-notifications": "^9.0.0",
     "@capacitor/splash-screen": "^9.0.2",
     "@capacitor/status-bar": "^9.0.2",
+    "@fontsource/alfa-slab-one": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
     "@fontsource/public-sans": "^5.3.1",
-    "@fontsource/roboto-slab": "^5.3.1",
     "leaflet": "^1.9.4"
   },
   "devDependencies": {
