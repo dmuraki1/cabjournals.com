@@ -34,7 +34,7 @@ jobs:
       - run: npm run sync -- android
       - name: Build Android test app (APK) and store bundle (AAB, unsigned until the Play account exists)
         working-directory: mobile/android
-        run: ./gradlew --no-daemon assembleDebug bundleRelease
+        run: ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease  # app module only: the background runner ships a local .aar that cannot be repackaged as a library
       - uses: actions/upload-artifact@v4
         with:
           name: android-test-apk
