@@ -1,6 +1,4 @@
-<!doctype html><body style="background:#c33;margin:0">
-<img id=a style="border:2px solid yellow" src="https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer?service=WMS&version=1.1.1&request=GetMap&layers=Primary%20Roads,Incorporated%20Places,Counties&styles=&srs=EPSG:3857&bbox=-13580977,4696291,-13424434,4852834&width=400&height=400&format=image/png&transparent=true">
-<img id=b style="border:2px solid yellow" src="https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer?service=WMS&version=1.1.1&request=GetMap&layers=States,Counties,Primary%20Roads,Incorporated%20Places&styles=&srs=EPSG:3857&bbox=-13580977,4696291,-13424434,4852834&width=400&height=400&format=image/png&transparent=true">
-<pre id=o></pre><script>
-fetch(document.getElementById('b').src).then(r=>{document.getElementById('o').textContent=r.status+' '+r.headers.get('content-type');return r.text()}).then(t=>document.getElementById('o').textContent+='\n'+t.slice(0,600)).catch(e=>document.getElementById('o').textContent+=' ERR '+e)
+<!doctype html><body><pre id=o></pre><script>
+fetch("https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer?service=WMS&request=GetCapabilities&version=1.1.1").then(r=>r.text()).then(t=>{const d=new DOMParser().parseFromString(t,"text/xml");
+document.getElementById('o').textContent=[...d.querySelectorAll("Layer>Name")].map(n=>n.textContent+" | "+(n.parentNode.querySelector("Title")||{}).textContent).join("\n")}).catch(e=>document.getElementById('o').textContent='ERR '+e)
 </script>
