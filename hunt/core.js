@@ -42,19 +42,33 @@ function fogRisk(date,wx){
   const bits=[wet&&"wet ground from recent rain",calm?`calm night (${nw.toFixed(0)} mph)`:`${nw.toFixed(0)} mph overnight wind`,clear&&(m.nightCloud!=null&&m.nightCloud<40?"clear night":"high pressure"),stagnant&&`strong high pressure (${m.p7.toFixed(0)} mb) traps fog in the valley`,southDrift&&"light south breeze can push fog in from the south even if it starts clear",sp!=null&&`air ${sp.toFixed(0)}°F from saturation`].filter(Boolean);
   return {lvl,why:`Fog risk ${lvl}: ${bits.join(", ")}.`};
 }
+// Fog is scored by how much of 6 AM to noon it covers, not by a single foggy hour. Patchy fog that the forecast
+// clears early with a real wind behind it costs a little; fog that sits most of the morning still holds the day down.
+const hrName=h=>(h%12||12)+(h<12?" AM":h===12?" PM":" PM");
+function fogStats(cov){ // cov: [{h,c,w}] c = share of the hour fogged (0..1), w = wind mph
+  const L=cov.length?cov.reduce((s,x)=>s+x.c,0)/cov.length:0, foggy=cov.filter(x=>x.c>0), thick=cov.filter(x=>x.c>=.6);
+  const end=foggy.length?Math.max(...foggy.map(x=>x.h))+1:null, after=cov.filter(x=>end!=null&&x.h>=end&&x.w!=null);
+  return {fogLoad:L,fogEnd:end,fogHrs:foggy.length,thickHrs:thick.length,postWind:after.length?avg(after.map(x=>x.w)):null,postHrs:after.length};
+}
 function scoreSky(m){
-  let s,txt,cap=null; const windy=Math.round(m.wind)>=6, calm=!windy, overcast=m.cloud>=70;
-  if((m.denseFog||m.fog)&&overcast&&calm){s=0;cap=35;txt=`${m.denseFog?"Dense":"Patchy"} fog (visibility ${m.minVisMi.toFixed(1)} mi) burning off into flat overcast (${m.cloud.toFixed(0)}% cloud) with almost no wind. Worst morning there is.`}
-  else if(m.denseFog){s=0;cap=40;txt=`Dense fog likely (visibility ${m.minVisMi.toFixed(1)} mi). Birds sit and you can't see them.`}
-  else if(m.fog){s=.3;cap=65;txt=`Patchy fog (visibility ${m.minVisMi.toFixed(1)} mi). Slow until it burns off.`}
-  else if(m.rain>.4){s=m.wind>=10?.7:.4;txt=`Heavy rain (${m.rain.toFixed(2)} in)${m.wind>=10?" with wind. Wet, but birds move.":"."}`}
+  let s,txt,cap=null; const windy=Math.round(m.wind)>=6, calm=!windy, overcast=m.cloud>=70, L=m.fogLoad||0;
+  if(m.rain>.4){s=m.wind>=10?.7:.4;txt=`Heavy rain (${m.rain.toFixed(2)} in)${m.wind>=10?" with wind. Wet, but birds move.":"."}`}
   else if(m.rain>=.02){s=.6;txt=`Light rain (${m.rain.toFixed(2)} in), ${m.cloud.toFixed(0)}% cloud.`}
   else if(!overcast){s=windy?1:.7;txt=`${m.cloud<30?"Sunny":"Mix of sun and cloud"} (${m.cloud.toFixed(0)}% cloud)${windy?" with wind. Your ideal combo.":", but light wind."}`}
   else if(calm){s=.1;cap=45;txt=`Flat overcast (${m.cloud.toFixed(0)}% cloud) with almost no wind. Nearly as bad as thick fog.`}
   else {s=.55;txt=`Overcast (${m.cloud.toFixed(0)}% cloud) but windy, so birds still move.`}
+  if(L>0){
+    const kind=m.fogDense?"dense fog":"fog", until=m.fogEnd!=null&&m.fogEnd<=12?`until about ${hrName(m.fogEnd)}`:"through noon";
+    const lifts=m.fogEnd!=null&&m.fogEnd<=10&&m.postWind!=null&&m.postWind>=6; // out by 10 with a real wind behind it
+    if(L>=.45&&overcast&&calm){s=0;cap=35;txt=`${m.fogDense?"Dense fog":"Fog"} ${until}, then flat overcast (${m.cloud.toFixed(0)}% cloud) with almost no wind. Worst morning there is.`}
+    else if(L>=.75){s=0;cap=40;txt=`${m.fogDense?"Dense fog":"Fog"} over most of the morning (${until}). Birds sit and you can't see them.`}
+    else if(L>=.45||!lifts){s=.3;cap=65;txt=`${L>=.45?"Fog for much of the morning":"Patchy "+kind} (${until})${!lifts&&L<.45?", and not enough wind behind it to count on it lifting on time":""}. Slow until it burns off.`}
+    else if((m.dir>=300||m.dir<=45)&&!overcast&&m.rain<.02){s=1;txt=`Patchy ${kind} early, lifted by a north wind: gone by ${hrName(m.fogEnd)}, then ${Math.round(m.postWind)} mph from the ${compass(m.dir)} and sun. Ideal morning, birds fly as it lifts.`} // Doug 12/11: patchy fog that a north wind lifts is as good as it gets
+    else {s=s*(1-L);txt=`Patchy ${kind} early, forecast gone by ${hrName(m.fogEnd)}, then ${Math.round(m.postWind)} mph wind${overcast?"":" and sun"} for the last ${m.postHrs} hour${m.postHrs===1?"":"s"}. Slow start, then birds should fly. ${txt}`}
+  }
   if(m.fogRisk&&m.fogRisk.lvl==="medium"&&!m.fog&&!m.denseFog){s=s*.75;txt+=" Some chance of fog."}
   if(m.fogFromRisk)txt+=" The forecast doesn't show fog yet, but the setup is there.";
-  if(m.fogRisk)txt+=" "+m.fogRisk.why;
+  if(m.fogRisk&&!m.fogRisk.forecast)txt+=" "+m.fogRisk.why;
   if(m.nws)txt+=` Weather Service: ${m.nws}.`;
   return {s,why:txt,cap};
 }
@@ -169,11 +183,13 @@ function buildDays(rows){
     const u_=avg(am.filter(r=>r.dir!=null&&r.wind!=null).map(r=>Math.sin(r.dir*Math.PI/180)*r.wind)), v_=avg(am.filter(r=>r.dir!=null&&r.wind!=null).map(r=>Math.cos(r.dir*Math.PI/180)*r.wind));
     const fogHours=am.filter(r=>r.code===45||r.code===48).length+vis.filter(v=>v<1000).length, minVis=vis.length?Math.min(...vis):16093;
     const nwsFog=am.some(r=>r.fog), nwsDense=am.some(r=>r.denseFog);
+    // Share of each hour fogged: the Weather Service grid where it has an answer, the model's visibility where it doesn't.
+    const fogCov=am.map(r=>({h:+r.t.slice(11,13),w:r.wind,c:r.fogCov!=null?r.fogCov:(r.code===45||r.code===48||(r.vis!=null&&r.vis<1000))?1:(r.vis!=null&&r.vis<2000)?.5:0})), fs=fogStats(fogCov);
     const night=[0,1,2,3,4,5,6].map(x=>H[x]).filter(Boolean), sp=[3,4,5,6,7,8].map(x=>H[x]).filter(r=>r&&r.temp!=null&&r.dew!=null).map(r=>r.temp-r.dew);
     const wm=pk(am,"windModel");
     days[d]={t:avg(pk(am,"temp")),p7:(H[7]||am[0]).p,wind:top(ws),windAvg:avg(ws),windModel:wm.length?top(wm):null,windSrc:am.some(r=>r.windSrc==="nws")?"nws":"model",
       gust:Math.max(0,...pk(am,"gust")),dir:u_==null?0:(Math.atan2(u_,v_)*180/Math.PI+360)%360,cloud:avg(pk(am,"cloud"))??50,rain:pk(am,"rain").reduce((a,b)=>a+b,0),
-      minVisMi:minVis/1609,fog:nwsFog||fogHours>=2||minVis<2000,denseFog:nwsDense||(minVis<400&&fogHours>=3),nwsFog,
+      minVisMi:minVis/1609,fog:fs.fogLoad>0,denseFog:fs.fogLoad>=.75,fogDense:nwsDense||(minVis<400&&fogHours>=3),nwsFog,fogCov,...fs,
       rainDay:pk(all,"rain").reduce((a,b)=>a+b,0),windMaxDay:Math.max(0,...pk(all,"wind")),tMinDay:Math.min(...pk(all,"temp")),
       nightWind:avg(pk(night,"wind")),nightCloud:avg(pk(night.slice(0,6),"cloud")),spread:sp.length?Math.min(...sp):NaN,hours:[5,6,7,8,9,10,11,12].map(x=>H[x]).filter(Boolean)};
   }
@@ -181,11 +197,15 @@ function buildDays(rows){
 }
 function prepMorning(d,wx,alerts){
   const m={...wx[d]}, a=(alerts||{})[d];
-  if(a){m.fog=true;m.denseFog=m.denseFog||a.dense;m.nws=a.event+" in effect"}
-  else if(m.nwsFog)m.nws="fog is in the forecast";
+  if(a){ // an advisory fogs the hours it covers, not the whole morning
+    const endHr=a.endHr!=null?a.endHr:12, startHr=a.startHr!=null?a.startHr:0;
+    m.fogCov=(m.fogCov||[]).map(x=>x.h>=startHr&&x.h<=endHr?{...x,c:Math.max(x.c,a.dense?1:.6)}:x); Object.assign(m,fogStats(m.fogCov));
+    m.fogDense=m.fogDense||a.dense; m.nws=a.event+" in effect"+(a.endHr!=null&&a.endHr<12?` until ${hrName(a.endHr+1)}`:"");
+    m.fog=m.fogLoad>0; m.denseFog=m.fogLoad>=.75}
+  else if(m.nwsFog)m.nws=`${m.thickHrs?"fog":"patchy fog"} in the hourly forecast${m.fogEnd!=null&&m.fogEnd<=12?`, none after ${hrName(m.fogEnd)}`:""}`;
   m.fogRisk=fogRisk(d,wx);
-  if(m.fog||m.denseFog)m.fogRisk={lvl:"high",why:`Fog risk high: ${m.denseFog?"dense fog":"fog"} is in the forecast for this morning.`,forecast:true};
-  else if(m.fogRisk&&m.fogRisk.lvl==="high"){m.fog=true;m.fogFromRisk=true}
+  if(m.fog)m.fogRisk={lvl:m.fogLoad>=.45?"high":"medium",why:"",forecast:true};
+  else if(m.fogRisk&&m.fogRisk.lvl==="high"){m.fog=true;m.fogFromRisk=true;m.fogLoad=.5;m.fogEnd=null;m.postWind=null}
   return m;
 }
 // Whole-day forecast for one date. rep = the hunter's own bird report or null.
@@ -229,7 +249,10 @@ function mergeNws(rows,grid,tz){
     if(ws[k]!=null){r.wind=ws[k];r.windSrc="nws"; if(wg[k]!=null)r.gust=Math.max(wg[k],ws[k]); if(wd[k]!=null)r.dir=wd[k]}
     if(sky[k]!=null)r.cloud=sky[k];
     const w=Array.isArray(wxs[k])?wxs[k].filter(x=>x&&/fog/.test(x.weather||"")):[];
-    if(w.length){r.fog=true;r.denseFog=w.some(x=>/widespread|definite/.test(x.coverage||"")||/heavy/.test(x.intensity||""))}}
+    if(Array.isArray(wxs[k])){const cv=x=>{const c=x.coverage||"", dense=/heavy/.test(x.intensity||""); // "heavy" is the grid's tag for dense fog
+        return /widespread|definite|likely|numerous/.test(c)?1:/areas|scattered/.test(c)?(dense?.75:.6):(dense?.4:.3)};
+      r.fogCov=w.length?Math.max(...w.map(cv)):0;
+      if(w.length){r.fog=true;r.denseFog=w.some(x=>/heavy/.test(x.intensity||""))}}}
   return rows;
 }
 // ---------- fog right now: pure helpers (no network) ----------
@@ -292,4 +315,4 @@ function morningAlerts(spots,nowMs,opt){
       body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
   return {alerts:out,cancel};
 }
-if(typeof module!=="undefined")module.exports={forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

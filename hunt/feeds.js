@@ -26,7 +26,8 @@ async function fetchNws(lat,lon){
     getJSON(`https://api.weather.gov/alerts/active?point=${lat},${lon}`).then(a=>{out.alerts={};
       for(const f of a.features||[]){const pr=f.properties;if(!/Fog/i.test(pr.event))continue;
         const s=new Date(pr.onset||pr.effective), e=new Date(pr.ends||pr.expires);
-        for(let t=+s,n=0;t<=+e&&n<240;t+=36e5,n++){const d=new Date(t).toLocaleDateString("en-CA",{timeZone:p.timeZone});out.alerts[d]={event:pr.event,dense:/Dense/i.test(pr.event)}}}}),
+        for(let t=+s,n=0;t<+e&&n<240;t+=36e5,n++){const k=localKey(new Date(t),p.timeZone), d=k.slice(0,10), h=+k.slice(11,13), o=out.alerts[d];
+          out.alerts[d]={event:pr.event,dense:/Dense/i.test(pr.event)||!!(o&&o.dense),startHr:o?Math.min(o.startHr,h):h,endHr:o?Math.max(o.endHr,h):h}}}}),
     getJSON(p.observationStations).then(async st=>{
       for(const f of (st.features||[]).slice(0,3)){ // nearest station first; skip one that is not reporting wind
         try{const o=(await getJSON(`https://api.weather.gov/stations/${f.properties.stationIdentifier}/observations/latest`)).properties;
