@@ -7,7 +7,7 @@ const KEY="cabhunt1";
 // address replaces it; members.js finishes the sign-in.
 const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
 if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
-const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},last:{},cams:{}});
+const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},prefs:{},last:{},cams:{}});
 let S=blank();
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
 // The active spot also rides in the page address (#spot=lat,lon,name). The part after # never leaves the phone,
@@ -43,8 +43,8 @@ async function run(){
     const nws=wR.status==="fulfilled"?wR.value:null, north=nR.status==="fulfilled"?nR.value:{};
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
-    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now()); // the next five mornings, scored in core.js
-    for(const r of days)(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;
+    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id]); // the next five mornings, scored in core.js with this spot's settings
+    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c}
     RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
@@ -62,15 +62,17 @@ function render(){
   const sp=spot(); $("spotName").textContent=sp?sp.name:"Pick a spot";
   $("welcome").hidden=!!sp; $("fogP").hidden=!sp;
   const has=!!(RES&&sp&&RES.spotId===sp.id);
-  for(const id of ["dayP","nowP","repP"])$(id).hidden=!has;
+  for(const id of ["dayP","nowP","repP","prefP"])$(id).hidden=!has;
   const box=$("days"); box.textContent=""; $("src").textContent="";
   if(!has)return;
-  const k=bpgFactor(S.log[sp.id]);
+  const sm=spotModel(S.prefs[sp.id],S.log[sp.id]), B=(score,r)=>bpgFor(score,sm,r.c);
+  renderPrefs(sp,sm);
   RES.days.forEach((r,i)=>{
     const b=el("button","day"); b.type="button"; b.setAttribute("aria-pressed",i===SEL);
     const dd=new Date(r.date+"T12:00"), g=grade(r.score);
     b.append(el("span","d",i===0&&r.date===todayIn(RES.tz)?"Today":dd.toLocaleDateString([], {weekday:"short",month:"numeric",day:"numeric"})),
-      el("span","sc",bpg(r.score,k.k).toFixed(1)),el("span","rg",r.weatherOnly?"birds a gun, weather only":r.low!=null?`birds a gun, could run ${bpg(r.low,k.k).toFixed(1)} to ${bpg(r.high,k.k).toFixed(1)}`:"birds a gun"),
+      el("span","sc",B(r.score,r).toFixed(1)),el("span","rg",r.weatherOnly?"birds a gun, weather only":r.low!=null?`birds a gun, could run ${B(r.low,r).toFixed(1)} to ${B(r.high,r).toFixed(1)}`:"birds a gun"),
+      B(r.score,r)>=sm.limit-1?el("span","lim","Limit possible"):"",
       el("span","pill "+g[1],g[0].split(".")[0]),
       el("span","w",`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`),
       el("span","fg",r.fog?`Fog risk ${r.fog}`:""));
@@ -78,7 +80,8 @@ function render(){
   });
   const r=RES.days[SEL]||RES.days[0], dd=new Date(r.date+"T12:00");
   $("dayH").textContent=dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+": "+grade(r.score)[0];
-  $("daySum").textContent=`About ${bpg(r.score,k.k).toFixed(1)} birds a gun, 6 AM to noon. ${r.note||""}`.trim();
+  const mu=spotMult(sm,r.c);
+  $("daySum").textContent=`About ${B(r.score,r).toFixed(1)} birds a gun, 6 AM to noon${B(r.score,r)>=sm.limit-1?", limit possible":""}. ${r.note||""}${mu.why.length?` Your log: ${mu.why.join("; ")}.`:""}`.trim();
   const hb=$("hours"); hb.textContent="";
   const top=Math.max(15,...r.hours.map(h=>Math.max(h.w||0,h.g||0)));
   for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":""));
@@ -92,7 +95,7 @@ function render(){
     row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*WEIGHTS[key])} of ${WEIGHTS[key]}`:"no data"),bar,
       el("p","why",f?f.why:key==="local"?"No report yet from you or from members near this spot. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
     fb.appendChild(row)}
-  $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${bpg(WEATHER_ONLY_CAP,k.k).toFixed(1)} birds a gun here. Add what you are seeing below to unlock the top of the scale.`;
+  $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${B(WEATHER_ONLY_CAP,r).toFixed(1)} birds a gun here. Add what you are seeing below to unlock the top of the scale.`;
   const cb=$("coming"); cb.textContent=""; $("comingBox").hidden=!(RES.next&&RES.next.length);
   for(const h of RES.next||[]){const c=el("div","ch"+(h.fog>=.6?" fg":h.fog>0?" pf":h.cloud>=88?" oc":h.cloud>=60?" mc":h.cloud>=25?" pc":" cl"));
     c.append(el("span","t",hr12(h.h)),el("span","sw",""),el("span","sk",h.sky),el("span","pc2",h.cloud!=null?Math.round(h.cloud)+"%":""),el("span","vs",h.visMi!=null?(h.visMi>=9.5?"10+ mi":(h.visMi<1?h.visMi.toFixed(2):h.visMi.toFixed(1))+" mi"):""),el("span","wn",h.w!=null?`${compass(h.d||0)} ${Math.round(h.w)}`:""));
@@ -237,25 +240,50 @@ function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hi
     const use=el("button","btn ghost","Show"); use.type="button"; use.onclick=()=>{S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
     const del=el("button","btn danger","Remove"); del.type="button";
     del.onclick=()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again to remove";return}
-      if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","last","cams"])if(S[k])delete S[k][s.id];
+      if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","conds","prefs","last","cams"])if(S[k])delete S[k][s.id];
       if(S.active===s.id){S.active=S.spots[0]?S.spots[0].id:null;RES=S.active?S.last[S.active]||null:null}
       persist();renderSpots();render();if(S.active)run()};
     acts.append(use,del); li.append(nm,acts); ul.appendChild(li)}}
+
+// ---------- what works at this spot ----------
+// The hunter's own read on the blind (wind, sky, front timing, a great day's bag). core.js scores with it; the log checks it.
+const PL={speed:{strong:"strong wind",medium:"medium wind",light:"light wind"},sky:{sun:"sun",overcast:"gray days",fog:"fog"},front:{after:"day after a front",before:"day a storm moves in"}};
+function prefSummary(P){if(isDefaultPrefs(P))return "Stock rules. Tap to set what works at your blind.";
+  const b=[P.dirs.length&&P.dirs.join(", ")+" wind",P.speed!=="strong"&&PL.speed[P.speed],P.sky!=="sun"&&PL.sky[P.sky],P.front!=="after"&&PL.front[P.front],
+    P.good!==K_DEFAULT&&`${P.good} a gun on a great day`,P.limit!==BAG_LIMIT&&`limit ${P.limit}`].filter(Boolean);
+  return "Your settings: "+(b.join(", ")||"stock rules")+"."}
+let PDIRS=[], PSPOT=null;
+function prefGoodOpts(limit,cur){const sel=$("prefGood");sel.textContent="";for(let i=1;i<=limit;i++){const o=el("option",null,i===limit?`${i} (limit)`:String(i));o.value=i;sel.appendChild(o)}sel.value=Math.min(limit,Math.round(cur))}
+function prefDirBtns(){const box=$("prefDirs");box.textContent="";
+  for(const d of DIR8){const b=el("button",null,d);b.type="button";b.setAttribute("aria-pressed",PDIRS.includes(d));
+    b.onclick=()=>{PDIRS=PDIRS.includes(d)?PDIRS.filter(x=>x!==d):[...PDIRS,d];b.setAttribute("aria-pressed",PDIRS.includes(d))};box.appendChild(b)}}
+function renderPrefs(sp,sm){const P=prefsOf(S.prefs[sp.id]);
+  $("prefState").textContent=prefSummary(P);
+  if(PSPOT!==sp.id){PSPOT=sp.id;PDIRS=[...P.dirs];prefDirBtns();$("prefSpeed").value=P.speed;$("prefSky").value=P.sky;$("prefFront").value=P.front;$("prefLimit").value=P.limit;prefGoodOpts(P.limit,P.good);$("prefMsg").textContent=""}
+  const nb=$("prefNotes");nb.textContent="";
+  if(sm.logs)nb.appendChild(el("p","small muted",`Checked against ${sm.logs} logged hunt${sm.logs>1?"s":""} here. A great morning here is running about ${Math.min(sm.limit,sm.k).toFixed(1)} birds a gun.`));
+  else nb.appendChild(el("p","small muted","No hunts logged here yet. Log a few and the app checks these settings against what you actually shot."));
+  for(const n of sm.notes)nb.appendChild(el("p","pnote"+(n.agree?"":" no"),n.text))}
+$("prefLimit").onchange=()=>{const lim=Math.max(1,Math.min(25,Math.round(+$("prefLimit").value||BAG_LIMIT)));$("prefLimit").value=lim;prefGoodOpts(lim,Math.min(lim,+$("prefGood").value||K_DEFAULT))};
+function savePrefs(P,msg){const sp=spot();if(!sp)return;if(P)S.prefs[sp.id]=P;else delete S.prefs[sp.id];PSPOT=null;persist();
+  $("prefMsg").textContent="Saved. Rescoring...";run().then(()=>{$("prefMsg").textContent=msg})}
+$("prefSave").onclick=()=>savePrefs(prefsOf({dirs:PDIRS,speed:$("prefSpeed").value,sky:$("prefSky").value,front:$("prefFront").value,good:+$("prefGood").value,limit:+$("prefLimit").value}),"Saved for this spot. The five mornings above now use your settings.");
+$("prefReset").onclick=()=>savePrefs(null,"Back to the stock rules for this spot.");
 
 // ---------- hunt log ----------
 function renderLog(){const sp=spot(), t=$("lgTable"); t.textContent="";
   if(!$("lgDate").value)$("lgDate").value=todayIn(RES&&RES.tz);
   if(!sp){$("lgSum").textContent="Pick a spot first. Each spot keeps its own log.";return}
-  const l=(S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)), k=bpgFactor(l);
-  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A top-end morning here is worth about ${k.k.toFixed(1)} birds a gun${k.n<3?", still mostly the starting estimate":""}.`:`No hunts logged at ${sp.name} yet.`;
+  const l=(S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)), sm=spotModel(S.prefs[sp.id],l);
+  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A great morning here is worth about ${Math.min(sm.limit,sm.k).toFixed(1)} birds a gun${sm.n<3?", still mostly your starting estimate":""}.${sm.notes.length?" "+sm.notes.map(n=>n.text).join(" "):""}`:`No hunts logged at ${sp.name} yet.`;
   if(!l.length)return;
   const hd=el("tr");["Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
-  for(const e of l){const tr=el("tr");[e.date.slice(5).replace("-","/"),e.score?bpg(e.score,k.k).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
+  for(const e of l){const tr=el("tr");[e.date.slice(5).replace("-","/"),e.score?bpgFor(e.score,sm,e.c).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
 $("lgAdd").onclick=async()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
   const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
   if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
   const score=(S.scores[sp.id]||{})[date]||0; // the forecast on file for that morning tunes birds per gun
-  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date); l.push({date,guns,birds,score,notes:$("lgNotes").value.trim()}); S.log[sp.id]=l; persist();
+  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date); const c=(S.conds[sp.id]||{})[date]; l.push(Object.assign({date,guns,birds,score,notes:$("lgNotes").value.trim()},c?{c}:{})); S.log[sp.id]=l; persist();
   m.textContent=score?"Saved.":"Saved. No forecast on file for that date, so it will not tune the birds per gun estimate.";
   $("lgBirds").value="";$("lgNotes").value="";renderLog();render();
   if(typeof member==="function"&&member()&&$("lgShare").checked){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x}};

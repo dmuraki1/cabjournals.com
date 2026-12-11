@@ -38,8 +38,8 @@
     return Math.round((Date.UTC(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10),+k.slice(11,13),n.getUTCMinutes())-n)/6e4)*60}catch(e){return null}};
   // Everything the background check needs, per saved spot: where, the last forecast, the hunter's own bird report.
   const spotsForRunner=()=>S.spots.slice(0,6).map(sp=>{const r=S.last[sp.id], tz=r&&r.tz;
-    return {id:sp.id,name:sp.name,lat:sp.lat,lon:sp.lon,rep:S.reports[sp.id]||null,k:bpgFactor(S.log[sp.id]).k,tz,utcOffset:tz?offsetOf(tz):null,
-      days:r&&Date.now()-r.at<12*36e5?r.days.map(d=>({date:d.date,score:d.score,weatherOnly:d.weatherOnly,wind:d.wind,dir:d.dir})):[]}});
+    return {id:sp.id,name:sp.name,lat:sp.lat,lon:sp.lon,rep:S.reports[sp.id]||null,prefs:S.prefs&&S.prefs[sp.id]||null,sm:spotModel(S.prefs&&S.prefs[sp.id],S.log[sp.id]),tz,utcOffset:tz?offsetOf(tz):null,
+      days:r&&Date.now()-r.at<12*36e5?r.days.map(d=>({date:d.date,score:d.score,weatherOnly:d.weatherOnly,wind:d.wind,dir:d.dir,c:d.c})):[]}});
 
   let busy=false;
   async function sync(){

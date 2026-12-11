@@ -38,7 +38,7 @@ const model={rows:om.hourly.time.map((t,i)=>({t:t.slice(0,13),temp:om.hourly.tem
   let p=core.morningAlerts([sp([{date:"2026-12-12",score:72,wind:12,dir:340},{date:"2026-12-13",score:80}])],NOW);
   assert.equal(p.alerts.length,1,"only tomorrow, not two days out");
   assert.equal(new Date(p.alerts[0].at).toISOString(),"2026-12-12T03:30:00.000Z","7:30 PM Pacific the evening before");
-  assert.match(p.alerts[0].title,/^Good morning tomorrow at North blind/); assert.match(p.alerts[0].body,/2\.9 birds a gun.*NNW wind 12 mph/);
+  assert.match(p.alerts[0].title,/^Good morning tomorrow at North blind/); assert.match(p.alerts[0].body,/3\.5 birds a gun.*NNW wind 12 mph/);
   p=core.morningAlerts([sp([{date:"2026-12-12",score:60}])],NOW); assert.equal(p.alerts.length,0); assert.equal(p.cancel.length,1);
   p=core.morningAlerts([sp([{date:"2026-12-12",score:72}])],NOW,{min:80}); assert.equal(p.alerts.length,0,"Go-only setting");
   const nine=Date.parse("2026-12-12T05:00:00Z"); // 9 PM, past 7:30: alert right away, once

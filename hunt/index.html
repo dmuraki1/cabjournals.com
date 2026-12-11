@@ -59,6 +59,29 @@
       <p id="repMsg" class="small muted"></p>
     </section>
 
+    <section id="prefP" class="panel" hidden>
+      <details id="prefD">
+        <summary><h2>What works at this spot</h2><span id="prefState" class="small muted"></span></summary>
+        <p class="muted">Every blind is different. Tell the forecast what you think works here and it scores this spot your way. Your logged hunts then check you: if they disagree, the forecast leans toward the log and tells you. Saved on this phone only, never shared.</p>
+        <p class="lbl">Best wind direction <span class="small muted">(tap any, none = any direction)</span></p>
+        <div id="prefDirs" class="dirs" role="group" aria-label="Best wind directions"></div>
+        <div class="grid">
+          <label for="prefSpeed">Best wind speed <span class="small muted">(mph: strong 11+, medium 6-10)</span>
+            <select id="prefSpeed"><option value="strong">Strong</option><option value="medium">Medium</option><option value="light">Light</option><option value="any">Doesn't matter</option></select></label>
+          <label for="prefSky">Best sky
+            <select id="prefSky"><option value="sun">Sun with wind</option><option value="overcast">Gray, overcast</option><option value="fog">Fog</option><option value="any">Doesn't matter</option></select></label>
+          <label for="prefFront">Best timing
+            <select id="prefFront"><option value="after">After a front</option><option value="before">Storm moving in</option><option value="any">Doesn't matter</option></select></label>
+          <label for="prefGood">Birds a gun on a great day here
+            <select id="prefGood"></select></label>
+          <label for="prefLimit">Daily bag limit<input id="prefLimit" type="number" min="1" max="25" inputmode="numeric" value="7"></label>
+        </div>
+        <div class="row"><button class="btn" id="prefSave" type="button">Save for this spot</button><button class="btn ghost" id="prefReset" type="button">Back to stock rules</button></div>
+        <p id="prefMsg" class="small muted"></p>
+        <div id="prefNotes"></div>
+      </details>
+    </section>
+
     <section id="fogP" class="panel" hidden>
       <h2>Satellite view of your spot</h2>
       <div id="fogMap" class="fogmap" aria-label="Satellite map of fog and cloud around your spot. The red dot is your spot."></div>
@@ -202,13 +225,13 @@
   <section id="v-how" class="view" hidden>
     <div class="panel prose">
       <h2>How the forecast works</h2>
-      <p>Each morning, 6 AM to noon, is forecast in birds per gun. Behind it the factors below add up to a rating, and that rating times your spot's best-morning number gives birds per gun. The best-morning number starts at 4 and is tuned to your spot as you log hunts. Missing pieces are left out and the rest is rescaled.</p>
+      <p>Each morning, 6 AM to noon, is forecast in birds per gun. Behind it the factors below add up to a rating, and the rating sets what share of your spot's great-morning number you can expect: slow mornings near zero, fair ones about a third, a top weather morning about 90%. The great-morning number starts at 5 (set your own under What works at this spot) and is tuned to your spot as you log hunts. It never goes above your bag limit. Under What works at this spot you can also tell the app which wind, sky and front timing work at your blind; scoring for that spot then uses your settings instead of the stock rules below, and your log checks them: when your logged hunts disagree, the number leans toward the log and the panel tells you. Missing pieces are left out and the rest is rescaled.</p>
       <dl>
         <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the forecast is weather only: it assumes average birds and tops out at three quarters of your best-morning number (3.0 birds a gun at the starting estimate), so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
         <dt>Member reports</dt><dd>Signed-in members who share a hunt add to the Birds around factor for everyone near them. The app uses the median birds per gun from your zone (about 10 miles across) and the zones next door over the last six days, newer reports counting more. Your own report always wins. With fewer than three members reporting in your zone, the morning still can't grade above Good. Members see only zones, never pins.</dd>
         <dt>Wind <span>20</span></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
         <dt>Storm cycle <span>11</span></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
-        <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day to about a third of your best-morning number (1.4 birds a gun at the starting estimate). Fog is scored hour by hour: patchy fog that a north wind lifts by mid-morning into sun counts as an ideal morning, fog over most of the morning holds it to 1.6, calm overcast to 1.8, and patchy fog with no wind behind it to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
+        <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day under one bird a gun. Fog is scored hour by hour: patchy fog that a north wind lifts by mid-morning into sun counts as an ideal morning, fog over most of the morning holds it to 1.6, calm overcast to 1.8, and patchy fog with no wind behind it to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
         <dt>Moon <span>5</span></dt><dd>A full moon lets birds feed all night and fly late.</dd>
         <dt>Front <span>4</span></dt><dd>Pressure change and temperature drop against the day before.</dd>
       </dl>
