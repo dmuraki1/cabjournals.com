@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json}
       - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: 21}
+        with: {distribution: temurin, java-version: 21, cache: gradle, cache-dependency-path: "mobile/android/**/*.gradle*"}
       - run: npm ci
       - run: npm run sync -- android
       - name: Build Android test app (APK) and store bundle (AAB, unsigned until the Play account exists)
