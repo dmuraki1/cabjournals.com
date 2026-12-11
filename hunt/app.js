@@ -148,10 +148,11 @@ function initMap(){
   if(!window.L){$("pinTxt").textContent="The map did not load. Check your signal, then reopen this tab.";return}
   if(MAP){setTimeout(()=>MAP.invalidateSize(),50);return}
   const sp=spot();
-  MAP=L.map("map",{zoomControl:true,attributionControl:true}).setView(sp?[sp.lat,sp.lon]:[39.5,-98.35],sp?14:4);
-  SAT=L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryTopo/MapServer/tile/{z}/{y}/{x}",{maxNativeZoom:16,maxZoom:18,attribution:"Imagery: USGS The National Map"});
+  MAP=L.map("map",{zoomControl:true,attributionControl:true,minZoom:3}).setView(sp?[sp.lat,sp.lon]:[39.5,-98.35],sp?14:4);
+  SAT=L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",{maxNativeZoom:16,maxZoom:18,attribution:"Imagery: USGS The National Map"});
   STREET=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"&copy; OpenStreetMap contributors"});
   SAT.addTo(MAP);
+  let bad=0; SAT.on("tileerror",()=>{if(++bad===4&&satOn)$("layerBtn").click()}); // satellite source down: fall back to the street map
   MAP.on("click",e=>setPick(e.latlng.lat,e.latlng.lng));
   if(sp){setPick(sp.lat,sp.lon);$("spotInput").value=sp.name}
   setTimeout(()=>MAP.invalidateSize(),50);
