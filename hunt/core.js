@@ -167,8 +167,8 @@ function scoreDay(d,wx,north,rep,alerts){
   if(f.local&&f.local.s<.55)score=Math.round(score*(.6+.4*f.local.s/.55));
   if(weatherOnly){const old=rep&&LEVELS[rep.lvl]&&DD(rep.d,d)>6;
     if(score>WEATHER_ONLY_CAP)score=WEATHER_ONLY_CAP;
-    note=`Weather only${old?`: your bird report from ${MD(rep.d)} is more than 6 days old`:": no bird report"}, so birds are assumed average and the day tops out at ${WEATHER_ONLY_CAP}.`}
-  if(f.sky.cap!=null&&score>f.sky.cap){score=f.sky.cap;note=(note?note+" ":"")+`Capped at ${f.sky.cap} for ${f.sky.cap===35?"fog into calm overcast":f.sky.cap===40?"dense fog":f.sky.cap===45?"calm overcast":"fog"}.`}
+    note=`Weather only${old?`: your bird report from ${MD(rep.d)} is more than 6 days old`:": no bird report"}, so birds are assumed average and this morning can't grade above Good.`}
+  if(f.sky.cap!=null&&score>f.sky.cap){score=f.sky.cap;note=(note?note+" ":"")+`Held down for ${f.sky.cap===35?"fog into calm overcast":f.sky.cap===40?"dense fog":f.sky.cap===45?"calm overcast":"fog"}.`}
   // A storm landing after the bird report can push birds in or out: show a range sized by the storm.
   let low=null,high=null;
   const e=rep&&f.local?stormEvents(wx,north).filter(e=>e.peak>=rep.d&&e.peak<=d&&DD(e.peak,d)<=3).pop():null;
@@ -177,6 +177,8 @@ function scoreDay(d,wx,north,rep,alerts){
   return {date:d,score,coverage:c.coverage,weatherOnly,note:note.trim(),low,high,f,m};
 }
 // Birds per gun: the 0-100 score times k, where k starts at 4 and is pulled toward the hunter's own logged results.
+// The number the hunter sees: birds per gun, one decimal. The 0-100 score stays internal.
+const bpg=(score,k)=>score==null?null:Math.round(score/100*k*10)/10;
 function bpgFactor(log){const rows=(log||[]).filter(r=>r.score>0&&r.guns>0);
   return {k:(4*3+rows.reduce((s,r)=>s+(r.birds/r.guns)/(r.score/100),0))/(3+rows.length),n:rows.length}}
 // NWS grid series: [{validTime:"2026-12-10T14:00:00+00:00/PT3H", value}] -> {localHourKey: value}
@@ -196,4 +198,4 @@ function mergeNws(rows,grid,tz){
     if(w.length){r.fog=true;r.denseFog=w.some(x=>/widespread|definite/.test(x.coverage||"")||/heavy/.test(x.intensity||""))}}
   return rows;
 }
-if(typeof module!=="undefined")module.exports={WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind};
+if(typeof module!=="undefined")module.exports={bpg,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind};
