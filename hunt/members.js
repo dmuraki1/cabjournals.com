@@ -1,0 +1,171 @@
+"use strict";
+// Members: sign in with an emailed code, share hunts by zone, see where members are finding birds, keep spots on the account.
+// Privacy: a shared report carries only its zone (about 10 miles across), never the pin. Raw reports and saved spots are
+// readable only by their owner; other members get zone numbers and photos through server functions. The key below is the
+// public "publishable" key; the database's row rules are what keep data private.
+const SB="https://szobyjtyvqobfnbnfzpu.supabase.co", SBKEY="sb_publishable_Wv4f1Q0DFJm2GdaAllIDxQ_A7SlURVa", AKEY="cabhunt1_auth";
+let AUTH=null, PROF=null, POOLC={}, MAPZ=null, ZLAYER=null;
+try{AUTH=JSON.parse(localStorage.getItem(AKEY)||"null")}catch(e){}
+let LINKUSER=null; // signed in from an emailed link: read the session from the page address, then look up who it is
+if(typeof AUTH_HASH==="string"&&AUTH_HASH){const q=new URLSearchParams(AUTH_HASH);
+  if(q.get("access_token")&&q.get("refresh_token")){AUTH={at:q.get("access_token"),rt:q.get("refresh_token"),exp:Date.now()+(+q.get("expires_in")||3600)*1000,uid:null,email:null};LINKUSER=true}}
+const saveAuth=a=>{AUTH=a;try{a?localStorage.setItem(AKEY,JSON.stringify(a)):localStorage.removeItem(AKEY)}catch(e){}};
+const member=()=>!!(PROF&&PROF.is_subscriber);
+const isoDay=(d,n)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);return x.toLocaleDateString("en-CA")};
+
+async function authCall(path,body){
+  const r=await fetch(SB+"/auth/v1/"+path,{method:"POST",headers:{apikey:SBKEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({})); if(!r.ok)throw new Error(j.msg||j.error_description||j.message||("sign-in error "+r.status)); return j}
+const keep=j=>saveAuth({at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,uid:j.user&&j.user.id,email:j.user&&j.user.email});
+async function token(){
+  if(!AUTH)return null;
+  if(Date.now()<AUTH.exp-60000)return AUTH.at;
+  try{keep(await authCall("token?grant_type=refresh_token",{refresh_token:AUTH.rt}));return AUTH.at}
+  catch(e){if(navigator.onLine!==false){saveAuth(null);PROF=null}return null}}
+async function api(path,opt){opt=opt||{};const t=await token(); if(!t)throw new Error("signed out");
+  const r=await fetch(SB+path,{method:opt.method||"GET",headers:Object.assign({apikey:SBKEY,Authorization:"Bearer "+t},opt.body&&!(opt.body instanceof Blob)?{"Content-Type":"application/json"}:{},opt.headers||{}),
+    body:opt.body instanceof Blob?opt.body:opt.body!=null?JSON.stringify(opt.body):undefined});
+  const txt=await r.text(); let j=null; try{j=txt?JSON.parse(txt):null}catch(e){}
+  if(!r.ok)throw new Error((j&&(j.message||j.error))||("server error "+r.status)); return j}
+const rpc=(fn,args)=>api("/rest/v1/rpc/"+fn,{method:"POST",body:args});
+
+async function loadProfile(){if(!AUTH){PROF=null;return}
+  try{const j=await api("/rest/v1/profiles?select=display_name,is_subscriber&id=eq."+AUTH.uid);PROF=j&&j[0]||{is_subscriber:false}}catch(e){if(!AUTH)PROF=null}}
+
+// ---------- account screen ----------
+function renderAccount(){
+  const out=!AUTH; $("acOut").hidden=!out; $("acIn").hidden=out;
+  if(out)return;
+  $("acWho").textContent=`Signed in as ${AUTH.email||"member"}.`;
+  $("acStatus").textContent=!PROF?"Checking your membership...":member()?"Member: you can share hunts and see member reports.":"Not a member yet. The member beta is invite only: ask CAB Limits to turn on your account.";
+  if(PROF&&document.activeElement!==$("acName"))$("acName").value=PROF.display_name||"";
+  $("acPhone").checked=!!S.phoneOnly;
+  $("memP").hidden=!member(); $("feedP").hidden=!member();
+  renderShare(); renderMyHunts();
+}
+async function renderMyHunts(){const ul=$("acHunts"); if(!ul||!AUTH)return;
+  let rows=[]; try{rows=await api("/rest/v1/reports?select=id,hunt_date,guns,birds,anonymous,photo_path&order=hunt_date.desc&limit=50")||[]}catch(e){}
+  ul.textContent=""; if(!rows.length){ul.appendChild(el("li","small muted","None yet."));return}
+  for(const r of rows){const li=el("li"), del=el("button","btn danger","Delete"); del.type="button";
+    li.append(el("span","nm",`${MD(r.hunt_date)}: ${r.birds} duck${r.birds===1?"":"s"}, ${r.guns} gun${r.guns>1?"s":""}${r.anonymous?", anonymous":""}${r.photo_path?", photo":""}`),del);
+    del.onclick=async()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again";return}
+      try{if(r.photo_path)await api("/storage/v1/object/hunt-photos",{method:"DELETE",body:{prefixes:[r.photo_path]}});
+        await api("/rest/v1/reports?id=eq."+r.id,{method:"DELETE"});POOLC={};renderMyHunts()}catch(e){del.textContent="Failed, retry";del.dataset.sure=""}};
+    ul.appendChild(li)}}
+$("acDel").onclick=async()=>{const b=$("acDel"), m=$("acMsg");
+  if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to delete everything";m.textContent="This deletes your account, saved spots on the account, shared hunts and photos. Spots and the log on this phone stay.";return}
+  m.textContent="Deleting...";
+  try{const files=await api("/storage/v1/object/list/hunt-photos",{method:"POST",body:{prefix:AUTH.uid+"/",limit:1000}});
+    if(files&&files.length)await api("/storage/v1/object/hunt-photos",{method:"DELETE",body:{prefixes:files.map(f=>AUTH.uid+"/"+f.name)}});
+    await rpc("delete_my_account",{}); saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();
+    b.dataset.sure="";b.textContent="Delete my account";renderAccount();m.textContent="Your account and everything in it is deleted.";if(spot())run()}
+  catch(e){m.textContent="Could not delete yet: "+e.message+". Try again with signal.";b.dataset.sure="";b.textContent="Delete my account"}};
+$("acSend").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){m.textContent="Enter your email address.";return}
+  m.textContent="Sending...";
+  try{await authCall("otp",{email,create_user:true});$("acCodeRow").hidden=false;$("acCode").focus();m.textContent=`Sent to ${email}. Tap the link in the email, or type the code if it has one. It can take a minute. Check spam too.`}
+  catch(e){m.textContent="Could not send the code: "+e.message}};
+$("acGo").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(), code=$("acCode").value.replace(/\D/g,"");
+  if(code.length<6){m.textContent="Enter the code from the email.";return}
+  m.textContent="Signing in...";
+  try{keep(await authCall("verify",{type:"email",email,token:code}));m.textContent="";$("acCode").value="";$("acCodeRow").hidden=true;
+    await loadProfile();await syncSpots();renderAccount();POOLC={};if(member()){memRun();if(spot())run()}}
+  catch(e){m.textContent="That code did not work: "+e.message}};
+$("acOutBtn").onclick=async()=>{try{const t=await token();if(t)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+t}})}catch(e){}
+  saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();renderAccount();if(spot())run()};
+$("acSaveName").onclick=async()=>{const m=$("acNameMsg"), name=$("acName").value.trim().slice(0,40);
+  try{await api("/rest/v1/profiles?id=eq."+AUTH.uid,{method:"PATCH",body:{display_name:name||null}});PROF.display_name=name;m.textContent="Saved."}
+  catch(e){m.textContent="Could not save: "+e.message}};
+$("acPhone").onchange=async()=>{const m=$("acPhoneMsg"); S.phoneOnly=$("acPhone").checked; persist();
+  if(S.phoneOnly){m.textContent="Removing your spots from your account...";
+    try{await api("/rest/v1/saved_spots?user_id=eq."+AUTH.uid,{method:"DELETE"});for(const s of S.spots)delete s.cid;persist();m.textContent="Done. Your spots now live only on this phone."}
+    catch(e){m.textContent="Could not remove them yet: "+e.message+". Try again with signal."}}
+  else{m.textContent="Copying your spots to your account...";await syncSpots();m.textContent="Done. Your spots will follow you to any phone you sign in on."}};
+
+// ---------- saved spots on the account ----------
+async function syncSpots(){
+  if(!AUTH||S.phoneOnly)return;
+  try{
+    const rows=await api("/rest/v1/saved_spots?select=id,name,lat,lon&order=id");
+    for(const r of rows){let sp=S.spots.find(s=>s.cid===r.id)||S.spots.find(s=>!s.cid&&Math.abs(s.lat-r.lat)<1e-4&&Math.abs(s.lon-r.lon)<1e-4);
+      if(sp){sp.cid=r.id;sp.name=r.name;sp.lat=r.lat;sp.lon=r.lon}else S.spots.push({id:"s"+r.id.toString(36)+Date.now().toString(36),cid:r.id,name:r.name,lat:r.lat,lon:r.lon})}
+    for(const s of S.spots)if(!s.cid||!rows.some(r=>r.id===s.cid)){delete s.cid;await cloudSpotSaved(s,true)}
+    if(!S.active&&S.spots[0])S.active=S.spots[0].id;
+    persist(); render(); if(typeof renderSpots==="function")renderSpots();
+    if(spot()&&!RES)run();
+  }catch(e){}}
+async function cloudSpotSaved(sp,quiet){if(!AUTH||S.phoneOnly)return;
+  const body={name:sp.name.slice(0,60),lat:sp.lat,lon:sp.lon};
+  try{if(sp.cid)await api("/rest/v1/saved_spots?id=eq."+sp.cid,{method:"PATCH",body});
+    else{const j=await api("/rest/v1/saved_spots",{method:"POST",body,headers:{Prefer:"return=representation"}});sp.cid=j&&j[0]&&j[0].id}
+    if(!quiet)persist()}catch(e){}}
+async function cloudSpotRemoved(sp){if(!AUTH||S.phoneOnly||!sp.cid)return;try{await api("/rest/v1/saved_spots?id=eq."+sp.cid,{method:"DELETE"})}catch(e){}}
+
+// ---------- member reports in the forecast ----------
+async function memberPool(sp,today){
+  if(!AUTH||!member()||!sp)return null;
+  const z=zoneOf(sp.lat,sp.lon), key=z+today;
+  if(POOLC[key]&&Date.now()-POOLC[key].at<10*60000)return POOLC[key].rows;
+  const rows=poolRows(await rpc("zone_reports",{zones:zoneRing(z,1).map(r=>r.zone),since:isoDay(today,-7)}),z);
+  POOLC[key]={at:Date.now(),rows};return rows}
+
+// ---------- share a hunt from the log ----------
+function renderShare(){const box=$("lgShareBox"); if(!box)return; box.hidden=!member();
+  $("lgShareNote").textContent=spot()?"Members see only the zone (about 10 miles across), never your pin.":"Pick a spot first."}
+async function photoBlob(file){ // re-draw the picture: drops GPS and every other hidden tag, and shrinks it for the upload
+  let img; try{img=await createImageBitmap(file,{imageOrientation:"from-image"})}catch(e){img=await createImageBitmap(file)}
+  const sc=Math.min(1,1600/Math.max(img.width,img.height)), c=document.createElement("canvas");
+  c.width=Math.round(img.width*sc); c.height=Math.round(img.height*sc); c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("photo")),"image/jpeg",.8))}
+async function shareHunt(sp,date,guns,birds){
+  if(!$("lgShare").checked)return "";
+  if(guns>8)return " Not shared: member reports take 1 to 8 guns.";
+  if(birds>guns*7)return " Not shared: that is over the daily limit for "+guns+" gun"+(guns>1?"s":"")+".";
+  let path=null; const f=$("lgPhoto").files&&$("lgPhoto").files[0];
+  try{
+    if(f){const b=await photoBlob(f); path=AUTH.uid+"/"+Date.now().toString(36)+".jpg";
+      await api("/storage/v1/object/hunt-photos/"+path,{method:"POST",body:b,headers:{"Content-Type":"image/jpeg"}})}
+    await api("/rest/v1/reports",{method:"POST",body:{hunt_date:date,zone:zoneOf(sp.lat,sp.lon),guns,birds,anonymous:$("lgAnon").checked,photo_path:path}});
+    $("lgPhoto").value=""; POOLC={}; return " Shared with members"+($("lgAnon").checked?" anonymously.":".");
+  }catch(e){return /duplicate/.test(e.message)?" You already shared a hunt in this zone for that day.":/Hunt date/.test(e.message)?" Not shared: member reports must be for today or up to 3 days back.":" Not shared: "+e.message}}
+
+// ---------- birds near you: zone map and photos ----------
+const BAND={dead:["#7a1f1f","Dead"],veryslow:["#b5462b","Very slow"],slow:["#d98c2b","Slow"],average:["#d9c22b","Average"],good:["#7cb342","Good"],hot:["#1b8a3a","Hot"]};
+async function memRun(){
+  if(!member())return; const sp=spot(), m=$("memMsg");
+  if(!sp){m.textContent="Pick a spot to see member reports around it.";return}
+  const z=zoneOf(sp.lat,sp.lon), ring=zoneRing(z,2), today=todayIn(RES&&RES.tz); m.textContent="Loading member reports...";
+  let zs=[]; try{zs=await rpc("zone_map",{since:isoDay(today,-6)})}catch(e){m.textContent="Could not load member reports: "+e.message;return}
+  const near={}; for(const r of ring)near[r.zone]=r.ring;
+  const mine=zs.filter(r=>near[r.zone]!=null).sort((a,b)=>near[a.zone]-near[b.zone]);
+  m.textContent=mine.length?`${mine.reduce((s,r)=>s+r.reports,0)} member reports in the last 6 days within about 25 miles. Color is the median birds per gun.`:"No member reports within about 25 miles in the last 6 days.";
+  drawZones(sp,zs,z); listZones(mine,near); loadFeed(ring.map(r=>r.zone),today)}
+function drawZones(sp,zs,z){
+  if(!window.L)return;
+  if(!MAPZ){MAPZ=L.map("zoneMap",{zoomControl:true,attributionControl:true});
+    L.tileLayer("https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",{maxNativeZoom:16,maxZoom:16,attribution:"Imagery: USGS The National Map"}).addTo(MAPZ)}
+  if(ZLAYER)ZLAYER.remove(); ZLAYER=L.layerGroup().addTo(MAPZ);
+  for(const r of zs){const b=zoneBox(r.zone);if(!b)continue;const lv=bpgLevel(+r.median_bpg);
+    L.rectangle(b,{color:BAND[lv][0],weight:1,fillOpacity:.45}).bindTooltip(`${BAND[lv][1]}: ${(+r.median_bpg).toFixed(1)} birds a gun, ${r.reports} report${r.reports>1?"s":""}, last ${MD(String(r.last_date))}`).addTo(ZLAYER)}
+  L.rectangle(zoneBox(z),{color:"#fff",weight:2,fill:false,dashArray:"4 4"}).addTo(ZLAYER);
+  L.circleMarker([sp.lat,sp.lon],{radius:5,color:"#fff",fillColor:"#e53935",fillOpacity:1,weight:2}).addTo(ZLAYER);
+  MAPZ.setView([sp.lat,sp.lon],9); setTimeout(()=>MAPZ.invalidateSize(),50)}
+function listZones(mine,near){const ul=$("memList"); ul.textContent="";
+  for(const r of mine){const lv=bpgLevel(+r.median_bpg), li=el("li");
+    const sw=el("i","sw"); sw.style.background=BAND[lv][0];
+    li.append(sw,el("span",null,`${near[r.zone]===0?"Your zone":near[r.zone]===1?"Next door":"Two zones out"}: ${BAND[lv][1].toLowerCase()}, ${(+r.median_bpg).toFixed(1)} birds a gun (${r.reports} report${r.reports>1?"s":""}, last ${MD(String(r.last_date))})`));ul.appendChild(li)}}
+async function loadFeed(zones,today){const box=$("feed"); box.textContent="";
+  let rows=[]; try{rows=await rpc("photo_feed",{zones,since:isoDay(today,-14)})}catch(e){box.appendChild(el("p","small muted","Photos did not load."));return}
+  if(!rows.length){box.appendChild(el("p","small muted","No member photos within about 25 miles in the last two weeks."));return}
+  for(const r of rows){const card=el("figure","shot"), img=el("img"); img.alt=`${r.birds} ducks, ${r.guns} gun${r.guns>1?"s":""}`; img.loading="lazy";
+    card.append(img,el("figcaption",null,`${r.poster}: ${r.birds} duck${r.birds===1?"":"s"}, ${r.guns} gun${r.guns>1?"s":""}, ${MD(String(r.hunt_date))}`)); box.appendChild(card);
+    api("/storage/v1/object/sign/hunt-photos/"+r.photo_path,{method:"POST",body:{expiresIn:3600}}).then(j=>{if(j&&j.signedURL)img.src=SB+"/storage/v1"+j.signedURL}).catch(()=>{})}}
+
+// ---------- boot ----------
+(async()=>{
+  if(LINKUSER){try{const r=await fetch(SB+"/auth/v1/user",{headers:{apikey:SBKEY,Authorization:"Bearer "+AUTH.at}}),u=await r.json();
+      if(!r.ok||!u.id)throw new Error("link");saveAuth(Object.assign(AUTH,{uid:u.id,email:u.email}));show("birds")}
+    catch(e){AUTH=null;saveAuth(null);$("acMsg").textContent="That sign-in link did not work or has expired. Ask for a new one."}}
+  if(!AUTH){renderAccount();return}
+  await loadProfile(); renderAccount(); await syncSpots();
+  if(member()&&spot()){POOLC={};run()}})();

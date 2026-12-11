@@ -3,6 +3,10 @@
 const $=id=>document.getElementById(id);
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 const KEY="cabhunt1";
+// A sign-in link from the member email lands here with the session in the page address. Take it before the spot
+// address replaces it; members.js finishes the sign-in.
+const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
+if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
 const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},last:{},cams:{}});
 let S=blank();
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
@@ -78,7 +82,8 @@ async function run(){
     const dates=Object.keys(wx).sort(), today=todayIn(tz), late=+localKey(new Date(),tz).slice(11,13)>=12; // after noon the morning is over: start with tomorrow
     const i0=Math.max(1,dates.indexOf(today)+(late?1:0));
     const rep=S.reports[sp.id]||null, days=[];
-    for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north,rep,nws&&nws.alerts);
+    let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,today):null}catch(e){} // other members' reports around this spot, zones only
+    for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north,rep,nws&&nws.alerts,pool);
       days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
         f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
         wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
@@ -129,7 +134,7 @@ function render(){
   for(const key of Object.keys(WEIGHTS).sort((a,b)=>WEIGHTS[b]-WEIGHTS[a])){const f=r.f[key], row=el("div","factor"+(f?"":" na"));
     const bar=el("div","fb"), fill=el("i"); fill.style.width=(f?Math.round(f.s*100):0)+"%"; bar.appendChild(fill);
     row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*WEIGHTS[key])} of ${WEIGHTS[key]}`:"no data"),bar,
-      el("p","why",f?f.why:key==="local"?"No report yet. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
+      el("p","why",f?f.why:key==="local"?"No report yet from you or from members near this spot. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
     fb.appendChild(row)}
   $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${bpg(WEATHER_ONLY_CAP,k.k).toFixed(1)} birds a gun here. Add what you are seeing below to unlock the top of the scale.`;
   const nb=$("now"); nb.textContent="";
@@ -230,7 +235,7 @@ async function fogRun(force){
 // ---------- tabs ----------
 function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
-  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog()}
+  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
 $("spotBtn").onclick=()=>show("spots"); $("startBtn").onclick=()=>show("spots");
 
@@ -264,14 +269,14 @@ $("spotSave").onclick=()=>{const m=$("spotMsg"), name=$("spotInput").value.trim(
   if(PICK.lat<17||PICK.lat>72||PICK.lon>-64||PICK.lon<-180){m.textContent="That pin is outside National Weather Service coverage. Pick a spot in the United States.";return}
   let sp=S.spots.find(s=>s.name.toLowerCase()===name.toLowerCase());
   if(sp){sp.lat=PICK.lat;sp.lon=PICK.lon;delete S.last[sp.id]}else{sp={id:"s"+Date.now().toString(36),name,lat:PICK.lat,lon:PICK.lon};S.spots.push(sp)}
-  S.active=sp.id; persist(); RES=null; m.textContent=""; render(); show("forecast"); run()};
+  S.active=sp.id; persist(); if(typeof cloudSpotSaved==="function")cloudSpotSaved(sp).then(persist); RES=null; m.textContent=""; render(); show("forecast"); run()};
 function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hidden=!S.spots.length;
   for(const s of S.spots){const li=el("li"), nm=el("span","nm",s.name), acts=el("span","acts");
     nm.appendChild(el("small",null,s.id===S.active?"Showing now":`${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}`));
     const use=el("button","btn ghost","Show"); use.type="button"; use.onclick=()=>{S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
     const del=el("button","btn danger","Remove"); del.type="button";
     del.onclick=()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again to remove";return}
-      S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","last","cams"])if(S[k])delete S[k][s.id];
+      if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","last","cams"])if(S[k])delete S[k][s.id];
       if(S.active===s.id){S.active=S.spots[0]?S.spots[0].id:null;RES=S.active?S.last[S.active]||null:null}
       persist();renderSpots();render();if(S.active)run()};
     acts.append(use,del); li.append(nm,acts); ul.appendChild(li)}}
@@ -285,13 +290,14 @@ function renderLog(){const sp=spot(), t=$("lgTable"); t.textContent="";
   if(!l.length)return;
   const hd=el("tr");["Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
   for(const e of l){const tr=el("tr");[e.date.slice(5).replace("-","/"),e.score?bpg(e.score,k.k).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
-$("lgAdd").onclick=()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
+$("lgAdd").onclick=async()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
   const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
   if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
   const score=(S.scores[sp.id]||{})[date]||0; // the forecast on file for that morning tunes birds per gun
   const l=(S.log[sp.id]||[]).filter(x=>x.date!==date); l.push({date,guns,birds,score,notes:$("lgNotes").value.trim()}); S.log[sp.id]=l; persist();
   m.textContent=score?"Saved.":"Saved. No forecast on file for that date, so it will not tune the birds per gun estimate.";
-  $("lgBirds").value="";$("lgNotes").value="";renderLog();render()};
+  $("lgBirds").value="";$("lgNotes").value="";renderLog();render();
+  if(typeof member==="function"&&member()&&$("lgShare").checked){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x}};
 
 // ---------- install ----------
 let deferred=null;

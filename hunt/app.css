@@ -107,7 +107,17 @@ dl{margin:0}dt{font-weight:800;margin-top:10px;display:flex;justify-content:spac
 dt span{font-variant-numeric:tabular-nums;color:var(--rust)}dd{margin:2px 0 0;color:var(--ink-soft)}
 
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-.tabrow{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding-block:6px}
+.tabrow{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding-block:6px}
 .tabs button{font:700 .82rem var(--body);min-height:48px;border:0;border-radius:6px;background:transparent;color:var(--ink-soft);cursor:pointer}
 .tabs button[aria-current="page"]{color:var(--on);background:var(--moss)}
 @media (prefers-reduced-motion:no-preference){.fb i,.hr .col i{transition:all .25s ease}}
+/* members */
+label.chk{flex-direction:row;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:.95rem;font-weight:500;color:var(--ink);margin:6px 0}
+label.chk input{width:20px;height:20px;flex:none}
+.zmap{height:min(50vh,340px)}
+.zlist li{justify-content:flex-start;font-size:.9rem}
+.zlist .sw{width:14px;height:14px;border-radius:3px;flex:none}
+.feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.shot{margin:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper-2)}
+.shot img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--paper-2)}
+.shot figcaption{font-size:.8rem;padding:6px 8px}

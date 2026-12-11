@@ -106,7 +106,7 @@ function combine(f){
 const grade=s=>s>=80?["Go. Top-tier morning","g"]:s>=65?["Good","g"]:s>=50?["Fair","o"]:s>=35?["Slow","o"]:["Tough. Sleep in?","b"];
 const WEATHER_ONLY_CAP=75; // without a bird report the best a morning can grade is "Good", never "Go"
 const WEIGHTS={local:23,push:11,wind:20,sky:11,front:4,moon:5};
-const NAMES={local:"Birds around (your report)",push:"Storm cycle and push from the north",wind:"Wind",sky:"Fog and sun",front:"Front and pressure",moon:"Moon"};
+const NAMES={local:"Birds around (your report or members\u2019)",push:"Storm cycle and push from the north",wind:"Wind",sky:"Fog and sun",front:"Front and pressure",moon:"Moon"};
 // Wind scale: light 0-5 mph, medium 6-10, strong 11+. Points step up by category. North wind gets a small bonus.
 function scoreWind(m){
   const w=m.wind, wr=Math.round(w), g=m.gust!=null?Math.round(m.gust):null;
@@ -127,6 +127,36 @@ function scoreLocal(rep,date,wx,north){
   const change=stormEvents(wx,north).some(e=>e.size>=4&&e.peak>rep.d&&e.peak<=date)||Object.keys(north||{}).some(x=>x>=rep.d&&x<date&&north[x]<=25);
   if(change)s=s+(.5-s)*Math.min(1,age/3)*.7;
   return {s,why:`You reported "${LEVELS[rep.lvl].label.toLowerCase()}" on ${MD(rep.d)}${age>0?`, ${age} day${age>1?"s":""} before this hunt`:""}.${age>0?(change?" A storm or cold snap since then can bring new birds, so this is faded toward average.":" No weather to move birds since, so it stays the same."):""}`};
+}
+// Member zones: a fixed grid about 10 miles on a side (0.15 deg lat by 0.18 deg lon). A report carries only its zone, never the pin.
+const ZONE_LAT=.15, ZONE_LON=.18;
+const zoneOf=(lat,lon)=>"g"+Math.floor((lat+90)/ZONE_LAT)+"_"+Math.floor((lon+180)/ZONE_LON);
+function zoneRC(z){const m=/^g(\d+)_(\d+)$/.exec(z||"");return m?[+m[1],+m[2]]:null}
+function zoneBox(z){const rc=zoneRC(z);if(!rc)return null;const s=rc[0]*ZONE_LAT-90,w=rc[1]*ZONE_LON-180;return [[s,w],[s+ZONE_LAT,w+ZONE_LON]]}
+// Zones within k steps of z (k=1: your zone plus the 8 around it), each with its ring (0 = your zone).
+function zoneRing(z,k){const rc=zoneRC(z);if(!rc)return [];const out=[];
+  for(let i=-k;i<=k;i++)for(let j=-k;j<=k;j++)out.push({zone:"g"+(rc[0]+i)+"_"+(rc[1]+j),ring:Math.max(Math.abs(i),Math.abs(j))});
+  return out.sort((a,b)=>a.ring-b.ring)}
+// Server rows from zone_reports -> poolRead input. Only your zone and the ring around it count.
+function poolRows(rows,z){const rg={};for(const r of zoneRing(z,1))rg[r.zone]=r.ring;
+  return (rows||[]).filter(r=>rg[r.zone]!=null).map(r=>({d:String(r.hunt_date).slice(0,10),bpg:+r.bpg,ring:rg[r.zone]}))}
+// Pooled reports from other members. Each row: {d:"YYYY-MM-DD", bpg:birds per gun, ring:0 your zone | 1 next-door zone}.
+// No locations, no names: only zone ring, date and birds per gun reach this code.
+const POOL_DAYS=6, POOL_FULL=3; // reports older than 6 days drop out; 3 same-zone hunters (next-door counts half) = full weight
+const bpgLevel=b=>b<=0?"dead":b<.5?"veryslow":b<1.5?"slow":b<3?"average":b<5?"good":"hot";
+function wMedian(xs){const a=[...xs].sort((x,y)=>x.v-y.v),t=a.reduce((s,x)=>s+x.w,0)/2;let c=0;for(const x of a){c+=x.w;if(c>=t)return x.v}return null}
+function poolRead(pool,date,wx,north){
+  const rows=(pool||[]).filter(r=>r&&r.bpg!=null&&r.bpg>=0&&r.bpg<=7).map(r=>({...r,age:DD(r.d,date)})).filter(r=>r.age>=0&&r.age<=POOL_DAYS);
+  if(!rows.length)return null;
+  const xs=rows.map(r=>({v:r.bpg,w:(r.ring?.5:1)*(1-r.age/(POOL_DAYS+1))}));
+  const med=wMedian(xs), n=rows.filter(r=>!r.ring).length, nn=rows.length-n, eff=n+nn/2, lvl=bpgLevel(med);
+  const last=rows.reduce((a,r)=>r.d>a?r.d:a,rows[0].d);
+  let s=LEVELS.average.s+(LEVELS[lvl].s-LEVELS.average.s)*Math.min(1,eff/POOL_FULL);
+  const change=stormEvents(wx,north).some(e=>e.size>=4&&e.peak>last&&e.peak<=date)||Object.keys(north||{}).some(x=>x>=last&&x<date&&north[x]<=25);
+  if(change)s=s+(.55-s)*.5;
+  const who=`${n} report${n===1?"":"s"} in your zone${nn?` and ${nn} next door`:""}`;
+  return {s,lvl,median:Math.round(med*10)/10,n,nn,full:eff>=POOL_FULL,pooled:true,
+    why:`Members: ${LEVELS[lvl].label.toLowerCase()}, median ${(Math.round(med*10)/10).toFixed(1)} birds per gun (${who}, last ${MD(last)}).${eff<POOL_FULL?" Thin data, so it is pulled toward average.":""}${change?" A storm or cold snap since then, so it is faded toward average.":""}`};
 }
 // One hourly row per local hour: {t:"YYYY-MM-DDTHH", temp,dew,p,wind,gust,dir,vis(m),cloud,code,rain(in), windModel, fog, denseFog, windSrc}
 function buildDays(rows){
@@ -159,19 +189,23 @@ function prepMorning(d,wx,alerts){
   return m;
 }
 // Whole-day forecast for one date. rep = the hunter's own bird report or null.
-function scoreDay(d,wx,north,rep,alerts){
+// pool = other members' reports near this spot (see poolRead) or null. Your own report wins over the pool.
+function scoreDay(d,wx,north,rep,alerts,pool){
   const ds=Object.keys(wx).sort(), i=ds.indexOf(d), prev=wx[ds[i-1]], m=prepMorning(d,wx,alerts);
-  const f={local:scoreLocal(rep,d,wx,north),push:scorePush(d,north,wx),wind:scoreWind(m),sky:scoreSky(m),front:prev&&m.p7!=null&&prev.p7!=null?scoreFront(m,prev):null,moon:scoreMoon(new Date(d+"T06:00"))};
+  const own=scoreLocal(rep,d,wx,north), pr=own?null:poolRead(pool,d,wx,north);
+  const f={local:own||pr,push:scorePush(d,north,wx),wind:scoreWind(m),sky:scoreSky(m),front:prev&&m.p7!=null&&prev.p7!=null?scoreFront(m,prev):null,moon:scoreMoon(new Date(d+"T06:00"))};
   // No live bird report: assume average birds (not "missing", which let weather alone run to 90+) and cap the day.
-  const weatherOnly=!f.local, c=combine(weatherOnly?{...f,local:{s:LEVELS.average.s}}:f); let score=c.score, note="";
+  // Capped unless there is your own report or a full pool (3+ members in your zone). A thin pool still moves the score.
+  const weatherOnly=!f.local, capped=weatherOnly||(pr&&!pr.full), c=combine(weatherOnly?{...f,local:{s:LEVELS.average.s}}:f); let score=c.score, note="";
   if(f.local&&f.local.s<.55)score=Math.round(score*(.6+.4*f.local.s/.55));
+  if(capped&&score>WEATHER_ONLY_CAP)score=WEATHER_ONLY_CAP;
   if(weatherOnly){const old=rep&&LEVELS[rep.lvl]&&DD(rep.d,d)>6;
-    if(score>WEATHER_ONLY_CAP)score=WEATHER_ONLY_CAP;
     note=`Weather only${old?`: your bird report from ${MD(rep.d)} is more than 6 days old`:": no bird report"}, so birds are assumed average and this morning can't grade above Good.`}
+  else if(pr&&!pr.full)note="Only a few member reports near you, so this morning can't grade above Good.";
   if(f.sky.cap!=null&&score>f.sky.cap){score=f.sky.cap;note=(note?note+" ":"")+`Held down for ${f.sky.cap===35?"fog into calm overcast":f.sky.cap===40?"dense fog":f.sky.cap===45?"calm overcast":"fog"}.`}
   // A storm landing after the bird report can push birds in or out: show a range sized by the storm.
   let low=null,high=null;
-  const e=rep&&f.local?stormEvents(wx,north).filter(e=>e.peak>=rep.d&&e.peak<=d&&DD(e.peak,d)<=3).pop():null;
+  const e=own?stormEvents(wx,north).filter(e=>e.peak>=rep.d&&e.peak<=d&&DD(e.peak,d)<=3).pop():null;
   if(e){const sc=s=>{const g={...f,local:{s}};let x=Math.round(combine(g).score*(s<.55?.6+.4*s/.55:1));return f.sky.cap!=null?Math.min(x,f.sky.cap):x};
     low=sc(Math.min(f.local.s,.5-.3*e.size/5));high=sc(.5+.3*e.size/5);if(high<score+3){low=high=null}else note+=` The ${e.when} storm could push birds in or out.`}
   return {date:d,score,coverage:c.coverage,weatherOnly,note:note.trim(),low,high,f,m};
@@ -218,4 +252,4 @@ function fogRead(st){const ok=st.filter(s=>s.visMi!=null||s.ceil!=null);if(!ok.l
 // STAR live loop sector for the pin (5 minute imagery, a picture rather than a map).
 function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42?"pnw":"psw"):(lat>=41?"nr":"sr")};
   return {sat:"G19",sec:lon<-97?(lat>=40?"np":"sp"):lon<-87?(lat>=37?"umv":"smv"):lat>=40?(lon<-78?"cgl":"ne"):"se"}}
-if(typeof module!=="undefined")module.exports={bpg,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

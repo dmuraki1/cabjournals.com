@@ -130,11 +130,64 @@
         <label for="lgBirds">Ducks bagged<input id="lgBirds" type="number" min="0" max="200" inputmode="numeric"></label>
       </div>
       <label for="lgNotes">Notes<input id="lgNotes" type="text" maxlength="140" placeholder="Wind, fog, how birds worked"></label>
+      <div id="lgShareBox" hidden>
+        <label class="chk"><input id="lgShare" type="checkbox" checked> Share with members</label>
+        <label class="chk"><input id="lgAnon" type="checkbox"> Post anonymously</label>
+        <label for="lgPhoto">Photo (optional)<input id="lgPhoto" type="file" accept="image/*"></label>
+        <p id="lgShareNote" class="small muted"></p>
+        <p class="small muted">The photo's hidden GPS tag is stripped before upload, but backgrounds can give away a spot. Crop out landmarks.</p>
+      </div>
       <div class="row"><button class="btn" id="lgAdd" type="button">Add hunt</button><span id="lgMsg" class="small muted"></span></div>
     </div>
     <div class="panel">
       <p id="lgSum" class="muted"></p>
       <div class="tbl"><table id="lgTable"></table></div>
+    </div>
+  </section>
+
+  <!-- Birds: members -->
+  <section id="v-birds" class="view" hidden>
+    <div class="panel" id="memP" hidden>
+      <h2>Birds near you</h2>
+      <p id="memMsg" class="small muted"></p>
+      <div id="zoneMap" class="map zmap" aria-label="Map of member reports by zone. The dashed box is your zone."></div>
+      <ul id="memList" class="list zlist"></ul>
+      <p class="small muted">Members see zones about 10 miles across, never pins. Log a hunt and tick Share to add yours.</p>
+    </div>
+    <div class="panel" id="feedP" hidden>
+      <h2>Member photos</h2>
+      <div id="feed" class="feed"></div>
+    </div>
+    <div class="panel">
+      <h2>Your account</h2>
+      <div id="acOut">
+        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password.</p>
+        <label for="acEmail">Email<input id="acEmail" type="email" autocomplete="email" inputmode="email"></label>
+        <div class="row"><button class="btn" id="acSend" type="button">Email me a code</button></div>
+        <div id="acCodeRow" class="row" hidden>
+          <label class="grow" for="acCode">Code<input id="acCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+          <button class="btn" id="acGo" type="button">Sign in</button>
+        </div>
+      </div>
+      <div id="acIn" hidden>
+        <p id="acWho"></p>
+        <p id="acStatus" class="muted"></p>
+        <div class="row">
+          <label class="grow" for="acName">Name on your posts<input id="acName" type="text" maxlength="40" placeholder="Shown unless you post anonymously"></label>
+          <button class="btn ghost" id="acSaveName" type="button">Save</button>
+        </div>
+        <p id="acNameMsg" class="small muted"></p>
+        <label class="chk"><input id="acPhone" type="checkbox"> Keep my spots on this phone only</label>
+        <p id="acPhoneMsg" class="small muted">Off: your spots are saved to your account, private to you, so they come back on any phone you sign in on. Nobody else can see them and they are never used in member reports.</p>
+        <h3>Your shared hunts</h3>
+        <ul id="acHunts" class="list"></ul>
+        <div class="row">
+          <button class="btn ghost" id="acOutBtn" type="button">Sign out</button>
+          <button class="btn danger" id="acDel" type="button">Delete my account</button>
+        </div>
+      </div>
+      <p id="acMsg" class="small muted"></p>
+      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
     </div>
   </section>
 
@@ -145,6 +198,7 @@
       <p>Each morning, 6 AM to noon, is forecast in birds per gun. Behind it the factors below add up to a rating, and that rating times your spot's best-morning number gives birds per gun. The best-morning number starts at 4 and is tuned to your spot as you log hunts. Missing pieces are left out and the rest is rescaled.</p>
       <dl>
         <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the forecast is weather only: it assumes average birds and tops out at three quarters of your best-morning number (3.0 birds a gun at the starting estimate), so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
+        <dt>Member reports</dt><dd>Signed-in members who share a hunt add to the Birds around factor for everyone near them. The app uses the median birds per gun from your zone (about 10 miles across) and the zones next door over the last six days, newer reports counting more. Your own report always wins. With fewer than three members reporting in your zone, the morning still can't grade above Good. Members see only zones, never pins.</dd>
         <dt>Wind <span>20</span></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
         <dt>Storm cycle <span>11</span></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
         <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day to about a third of your best-morning number (1.4 birds a gun at the starting estimate). Dense fog holds it to 1.6, calm overcast to 1.8, patchy fog to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
@@ -160,6 +214,7 @@
       <h2>Put it on your phone</h2>
       <p id="installTxt"><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen. <b>Android:</b> open it in Chrome, tap the menu, then Install app.</p>
       <button class="btn" id="installBtn" type="button" hidden>Install the app</button>
+      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
       <p class="small muted">A forecast is a forecast. Check your regulations, shoot times and road conditions before you go.</p>
       <p class="small muted" id="appVer"></p>
     </div>
@@ -171,12 +226,14 @@
     <button type="button" data-v="forecast" aria-current="page">Forecast</button>
     <button type="button" data-v="spots">Spot</button>
     <button type="button" data-v="log">Log</button>
-    <button type="button" data-v="how">How it works</button>
+    <button type="button" data-v="birds">Birds</button>
+    <button type="button" data-v="how">How</button>
   </div>
 </nav>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="core.js"></script>
 <script src="app.js"></script>
+<script src="members.js"></script>
 </body>
 </html>
