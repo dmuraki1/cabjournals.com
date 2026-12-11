@@ -66,7 +66,7 @@ async function run(){
     const i0=Math.max(1,dates.indexOf(today)+(late?1:0));
     const rep=S.reports[sp.id]||null, days=[];
     for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north,rep,nws&&nws.alerts);
-      days.push({date:r.date,score:r.score,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
+      days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
         f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
         wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
         hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))});
@@ -96,7 +96,7 @@ function render(){
     const b=el("button","day"); b.type="button"; b.setAttribute("aria-pressed",i===SEL);
     const dd=new Date(r.date+"T12:00"), g=grade(r.score);
     b.append(el("span","d",i===0&&r.date===todayIn(RES.tz)?"Today":dd.toLocaleDateString([], {weekday:"short",month:"numeric",day:"numeric"})),
-      el("span","sc",r.score),el("span","rg",r.low!=null?`could run ${r.low} to ${r.high}`:`about ${(r.score/100*k.k).toFixed(1)} birds a gun`),
+      el("span","sc",r.score),el("span","rg",r.weatherOnly?"weather only, no bird report":r.low!=null?`could run ${r.low} to ${r.high}`:`about ${(r.score/100*k.k).toFixed(1)} birds a gun`),
       el("span","pill "+g[1],g[0].split(".")[0]),
       el("span","w",`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`),
       el("span","fg",r.fog?`Fog risk ${r.fog}`:""));
@@ -118,7 +118,7 @@ function render(){
     row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*WEIGHTS[key])} of ${WEIGHTS[key]}`:"no data"),bar,
       el("p","why",f?f.why:key==="local"?"No report yet. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
     fb.appendChild(row)}
-  $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:"Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around.";
+  $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${WEATHER_ONLY_CAP}. Add what you are seeing below to unlock the top of the scale.`;
   const nb=$("now"); nb.textContent="";
   if(RES.obs){const o=RES.obs;
     nb.append(el("span","big",`${Math.round(o.wind)} mph`),el("span",null,`from the ${o.dir!=null?compass(o.dir):"?"}${o.gust?`, gusts ${Math.round(o.gust)}`:""}`),
@@ -201,10 +201,22 @@ $("lgAdd").onclick=()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pi
 let deferred=null;
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("installBtn").hidden=false});
 $("installBtn").onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$("installBtn").hidden=true};
-if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+// Updates: check for a new version on open and every time the app comes back to the front. When a new version takes over, reload
+// right away unless the hunter is typing, in which case reload the next time the app is reopened.
+let SWREG=null, STALE=false;
+if("serviceWorker" in navigator&&location.protocol==="https:"){
+  const had=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{SWREG=r;r.update().catch(()=>{})}).catch(()=>{});
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had)return;
+    const typing=document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+    if(document.hidden||typing)STALE=true;else location.reload()});
+}
+if(window.caches)caches.keys().then(ks=>{const v=ks.find(k=>/^cabhunt-v/.test(k));if(v)$("appVer").textContent="App version "+v.slice(9)+"."}).catch(()=>{});
 
 // ---------- boot ----------
 if(spot()&&S.last[S.active])RES=S.last[S.active];
 render();
 if(spot())run();
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&spot()&&(!RES||Date.now()-RES.at>30*60000))run()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return; if(STALE){location.reload();return}
+  if(SWREG)SWREG.update().catch(()=>{});
+  if(spot()&&(!RES||Date.now()-RES.at>30*60000))run()});
