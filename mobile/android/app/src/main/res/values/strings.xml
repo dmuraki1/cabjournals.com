@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CAB Limits Hunt</string>
+    <string name="title_activity_main">CAB Limits Hunt</string>
+    <string name="package_name">com.cabjournals.hunt</string>
+    <string name="custom_url_scheme">com.cabjournals.hunt</string>
+</resources>

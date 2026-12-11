@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon for good-morning alerts: the three CAB Limits bars, white on clear as Android requires. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4,6.5h9a1.5,1.5 0 0 1 0,3h-9a1.5,1.5 0 0 1 0,-3z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4,11h12.5a1.5,1.5 0 0 1 0,3h-12.5a1.5,1.5 0 0 1 0,-3z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4,15.5h16a1.5,1.5 0 0 1 0,3h-16a1.5,1.5 0 0 1 0,-3z"/>
+</vector>

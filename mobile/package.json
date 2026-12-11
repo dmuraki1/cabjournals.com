@@ -1,0 +1,29 @@
+{
+  "name": "cab-limits-hunt-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Native iOS and Android shell for the CAB Limits Hunt Forecast. The app itself is ../hunt; this folder only packages it.",
+  "scripts": {
+    "web": "node scripts/build-web.mjs",
+    "sync": "node scripts/build-web.mjs && cap sync",
+    "test": "node scripts/test-native.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/background-runner": "^4.1.0",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1",
+    "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "@fontsource/alfa-slab-one": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
+    "@fontsource/public-sans": "^5.3.1",
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.1.1"
+  }
+}
