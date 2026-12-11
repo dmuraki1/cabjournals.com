@@ -1,5 +1,5 @@
 /* Layout: one phone-width column, sticky brand bar on top, tab bar on the bottom.
-   CAB Limits brand (Dec 2026): marsh green, bone, ink, Sunfish orange accent. Alfa Slab One for display, Oswald for headings and labels, Public Sans for reading text.
+   CAB Limits brand (Dec 2026): marsh green, bone, ink, blaze orange accent. Alfa Slab One for display, Oswald for headings and labels, Public Sans for reading text.
    Bright orange (--orange) is for fills and for text on dark only. On light backgrounds orange text uses --rust, which passes contrast. */
 :root{
   --ink:#1E241C;--ink-soft:#555E4F;--paper:#EFE8D8;--paper-2:#E2DAC6;--panel:#FAF6EC;--moss:#2F3A2B;--leaf:#5F7A24;--orange:#FC6736;--rust:#A93C0E;--line:#D2C9B2;--band:#2F3A2B;--band-ink:#EFE8D8;
