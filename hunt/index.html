@@ -152,7 +152,7 @@
   <!-- Log -->
   <section id="v-log" class="view" hidden>
     <div class="panel">
-      <h2>Hunt log</h2>
+      <h2 id="lgH">Hunt log</h2>
       <p class="muted">Log what you shot. The forecast learns your spot: after a few hunts the birds per gun estimate is tuned to your results.</p>
       <div class="grid">
         <label for="lgDate">Date<input id="lgDate" type="date"></label>
@@ -167,7 +167,7 @@
         <p id="lgShareNote" class="small muted"></p>
         <p class="small muted">The photo's hidden GPS tag is stripped before upload, but backgrounds can give away a spot. Crop out landmarks.</p>
       </div>
-      <div class="row"><button class="btn" id="lgAdd" type="button">Add hunt</button><span id="lgMsg" class="small muted"></span></div>
+      <div class="row"><button class="btn" id="lgAdd" type="button">Add hunt</button><button class="btn ghost" id="lgCancel" type="button" hidden>Cancel</button><button class="btn danger" id="lgDel" type="button" hidden>Delete hunt</button><span id="lgMsg" class="small muted"></span></div>
     </div>
     <div class="panel">
       <p id="lgSum" class="muted"></p>

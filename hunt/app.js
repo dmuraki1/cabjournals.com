@@ -8,7 +8,7 @@ const KEY="cabhunt1";
 const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
 if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
 const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},prefs:{},last:{},cams:{}});
-let S=blank();
+let S=blank(), LGED=null; // LGED: date of the logged hunt being edited
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
 // The active spot also rides in the page address (#spot=lat,lon,name). The part after # never leaves the phone,
 // and it brings the spot back when the phone's browser storage is empty: private tabs, links opened inside another
@@ -277,16 +277,30 @@ function renderLog(){const sp=spot(), t=$("lgTable"); t.textContent="";
   const l=(S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)), sm=spotModel(S.prefs[sp.id],l);
   $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A great morning here is worth about ${Math.min(sm.limit,sm.k).toFixed(1)} birds a gun${sm.n<3?", still mostly your starting estimate":""}.${sm.notes.length?" "+sm.notes.map(n=>n.text).join(" "):""}`:`No hunts logged at ${sp.name} yet.`;
   if(!l.length)return;
-  const hd=el("tr");["Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
-  for(const e of l){const tr=el("tr");[e.date.slice(5).replace("-","/"),e.score?bpgFor(e.score,sm,e.c).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
+  const hd=el("tr");["","Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
+  for(const e of l){const tr=el("tr",LGED===e.date?"editing":null), td=el("td"), b=el("button","lgEd","Edit");b.type="button";b.setAttribute("aria-label","Edit the hunt on "+e.date);
+    b.onclick=()=>lgEdit(e.date);td.appendChild(b);tr.appendChild(td);
+    [e.date.slice(5).replace("-","/"),e.score?bpgFor(e.score,sm,e.c).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
+// Edit a logged hunt: the form above loads it, Save changes replaces it, and the spot's numbers and checks rerun from the log.
+function lgMode(date){LGED=date;const ed=!!date;$("lgH").textContent=ed?"Edit hunt: "+date.slice(5).replace("-","/"):"Hunt log";$("lgAdd").textContent=ed?"Save changes":"Add hunt";
+  $("lgCancel").hidden=!ed;$("lgDel").hidden=!ed;const sb=$("lgShareBox");if(sb&&ed)sb.hidden=true;else if(sb&&typeof member==="function")sb.hidden=!member()}
+function lgEdit(date){const sp=spot();if(!sp)return;const e=(S.log[sp.id]||[]).find(x=>x.date===date);if(!e)return;
+  $("lgDate").value=e.date;$("lgGuns").value=e.guns;$("lgBirds").value=e.birds;$("lgNotes").value=e.notes||"";lgMode(e.date);
+  $("lgMsg").textContent="Editing. Changes here stay in your log; a hunt already shared with members is not changed.";renderLog();$("lgH").scrollIntoView({behavior:"smooth",block:"start"})}
+function lgClear(){$("lgBirds").value="";$("lgNotes").value="";$("lgGuns").value=1;$("lgDate").value=todayIn(RES&&RES.tz);lgMode(null)}
+$("lgCancel").onclick=()=>{lgClear();$("lgMsg").textContent="";renderLog()};
+$("lgDel").onclick=()=>{const sp=spot();if(!sp||!LGED)return;if(!confirm("Delete the hunt on "+LGED+"?"))return;
+  S.log[sp.id]=(S.log[sp.id]||[]).filter(x=>x.date!==LGED);persist();lgClear();$("lgMsg").textContent="Deleted.";renderLog();render()};
 $("lgAdd").onclick=async()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
   const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
   if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
-  const score=(S.scores[sp.id]||{})[date]||0; // the forecast on file for that morning tunes birds per gun
-  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date); const c=(S.conds[sp.id]||{})[date]; l.push(Object.assign({date,guns,birds,score,notes:$("lgNotes").value.trim()},c?{c}:{})); S.log[sp.id]=l; persist();
-  m.textContent=score?"Saved.":"Saved. No forecast on file for that date, so it will not tune the birds per gun estimate.";
-  $("lgBirds").value="";$("lgNotes").value="";renderLog();render();
-  if(typeof member==="function"&&member()&&$("lgShare").checked){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x}};
+  const old=LGED?(S.log[sp.id]||[]).find(x=>x.date===LGED):null, editing=!!old;
+  // the forecast on file for that morning tunes birds per gun; an edit keeps the one it was logged with unless the date moved
+  const score=(S.scores[sp.id]||{})[date]||(old&&old.date===date?old.score:0)||0, c=(S.conds[sp.id]||{})[date]||(old&&old.date===date?old.c:null);
+  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date&&x.date!==LGED); l.push(Object.assign({date,guns,birds,score,notes:$("lgNotes").value.trim()},c?{c}:{})); S.log[sp.id]=l; persist();
+  m.textContent=(editing?"Changes saved.":"Saved.")+(score?"":" No forecast on file for that date, so it will not tune the birds per gun estimate.");
+  lgClear();renderLog();render();
+  if(!editing&&typeof member==="function"&&member()&&$("lgShare").checked){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x}};
 
 // ---------- install ----------
 let deferred=null;
