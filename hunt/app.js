@@ -138,14 +138,14 @@ let FOG={spot:null,at:0,map:null,dot:null,layers:{},times:[],timer:null,sat:"Wes
 function tileXY(lat,lon,z){const n=2**z, x=Math.floor((lon+180)/360*n), r=lat*Math.PI/180, y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n);return {x,y}}
 function probe(url,ms){return new Promise(res=>{const im=new Image(), t=setTimeout(()=>{im.src="";res(false)},ms);im.onload=()=>{clearTimeout(t);res(true)};im.onerror=()=>{clearTimeout(t);res(false)};im.src=url})}
 async function latestFrame(sat,lat,lon){ // ask for the last two hours of frames at once and keep the newest that exists
-  const {x,y}=tileXY(lat,lon,5), cand=gibsTimes(Date.now(),13);
-  const ok=await Promise.all(cand.map(t=>probe(gibsUrl(sat,t).replace("{z}/{y}/{x}",`5/${y}/${x}`),12000)));
+  const {x,y}=tileXY(lat,lon,7), cand=gibsTimes(Date.now(),13);
+  const ok=await Promise.all(cand.map(t=>probe(gibsUrl(sat,t).replace("{z}/{y}/{x}",`7/${y}/${x}`),12000)));
   const i=ok.indexOf(true);return i<0?null:cand[i]}
 const fogClock=iso=>{const d=new Date(iso), ago=Math.round((Date.now()-d)/6e4);
   return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",timeZone:(RES&&RES.spotId===S.active&&RES.tz)||undefined})+` (${ago<90?ago+" min":Math.round(ago/60)+" hr"} ago)`};
 function fogLayer(t){if(!FOG.layers[t])FOG.layers[t]=L.tileLayer(gibsUrl(FOG.sat,t),{maxNativeZoom:7,maxZoom:11,minZoom:4,opacity:0,
   attribution:`Satellite: NOAA GOES-${FOG.sat} GeoColor (CIRA), NASA GIBS`}).addTo(FOG.map);return FOG.layers[t]}
-function fogShow(t){for(const k in FOG.layers)FOG.layers[k].setOpacity(k===t?1:0);$("fogTime").textContent=`GOES-${FOG.sat} picture from ${fogClock(t)}.`}
+function fogShow(t){for(const k in FOG.layers)FOG.layers[k].setOpacity(k===t?.82:0);$("fogTime").textContent=`GOES-${FOG.sat} picture from ${fogClock(t)}.`}
 function fogStop(){if(FOG.timer){clearInterval(FOG.timer);FOG.timer=null}$("fogPlay").textContent="Play last 2 hours";$("fogPlay").setAttribute("aria-pressed","false");if(FOG.times.length)fogShow(FOG.times[FOG.times.length-1])}
 $("fogPlay").onclick=()=>{if(!FOG.map||!FOG.times.length)return; if(FOG.timer){fogStop();return}
   FOG.times.forEach(fogLayer); let i=0; $("fogPlay").textContent="Stop"; $("fogPlay").setAttribute("aria-pressed","true");
@@ -153,9 +153,7 @@ $("fogPlay").onclick=()=>{if(!FOG.map||!FOG.times.length)return; if(FOG.timer){f
 function fogMapInit(sp){
   if(!window.L){$("fogTime").textContent="The map did not load. Check your signal.";return false}
   if(!FOG.map){FOG.map=L.map("fogMap",{zoomControl:true,attributionControl:true,scrollWheelZoom:false,minZoom:4,maxZoom:11});
-    FOG.map.createPane("ref"); FOG.map.getPane("ref").style.zIndex=450; FOG.map.getPane("ref").style.pointerEvents="none";
-    L.tileLayer.wms("https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer",
-      {layers:"States,Counties,Primary Roads,Incorporated Places",format:"image/png",transparent:true,pane:"ref",opacity:.75,attribution:"Roads and towns: US Census TIGERweb"}).addTo(FOG.map)}
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:11,attribution:"&copy; OpenStreetMap contributors"}).addTo(FOG.map)} // shows faintly through the satellite for town names
   for(const k in FOG.layers)FOG.map.removeLayer(FOG.layers[k]); FOG.layers={}; FOG.times=[];
   FOG.map.setView([sp.lat,sp.lon],7);
   if(FOG.dot)FOG.dot.setLatLng([sp.lat,sp.lon]);else FOG.dot=L.marker([sp.lat,sp.lon],{interactive:false,icon:L.divIcon({className:"",html:'<div class="pin"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(FOG.map);
