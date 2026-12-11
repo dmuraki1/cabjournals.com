@@ -1,0 +1,5 @@
+# The phone app source is not part of the website. Leaving it out also keeps the site build from
+# tripping on the iOS project's package link, which only exists after an npm install.
+exclude:
+  - mobile
+  - README.md
