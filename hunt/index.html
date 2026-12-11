@@ -179,9 +179,15 @@
         <p id="acNameMsg" class="small muted"></p>
         <label class="chk"><input id="acPhone" type="checkbox"> Keep my spots on this phone only</label>
         <p id="acPhoneMsg" class="small muted">Off: your spots are saved to your account, private to you, so they come back on any phone you sign in on. Nobody else can see them and they are never used in member reports.</p>
-        <button class="btn ghost" id="acOutBtn" type="button">Sign out</button>
+        <h3>Your shared hunts</h3>
+        <ul id="acHunts" class="list"></ul>
+        <div class="row">
+          <button class="btn ghost" id="acOutBtn" type="button">Sign out</button>
+          <button class="btn danger" id="acDel" type="button">Delete my account</button>
+        </div>
       </div>
       <p id="acMsg" class="small muted"></p>
+      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
     </div>
   </section>
 
@@ -208,6 +214,7 @@
       <h2>Put it on your phone</h2>
       <p id="installTxt"><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen. <b>Android:</b> open it in Chrome, tap the menu, then Install app.</p>
       <button class="btn" id="installBtn" type="button" hidden>Install the app</button>
+      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
       <p class="small muted">A forecast is a forecast. Check your regulations, shoot times and road conditions before you go.</p>
       <p class="small muted" id="appVer"></p>
     </div>

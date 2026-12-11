@@ -38,8 +38,25 @@ function renderAccount(){
   if(PROF&&document.activeElement!==$("acName"))$("acName").value=PROF.display_name||"";
   $("acPhone").checked=!!S.phoneOnly;
   $("memP").hidden=!member(); $("feedP").hidden=!member();
-  renderShare();
+  renderShare(); renderMyHunts();
 }
+async function renderMyHunts(){const ul=$("acHunts"); if(!ul||!AUTH)return;
+  let rows=[]; try{rows=await api("/rest/v1/reports?select=id,hunt_date,guns,birds,anonymous,photo_path&order=hunt_date.desc&limit=50")||[]}catch(e){}
+  ul.textContent=""; if(!rows.length){ul.appendChild(el("li","small muted","None yet."));return}
+  for(const r of rows){const li=el("li"), del=el("button","btn danger","Delete"); del.type="button";
+    li.append(el("span","nm",`${MD(r.hunt_date)}: ${r.birds} duck${r.birds===1?"":"s"}, ${r.guns} gun${r.guns>1?"s":""}${r.anonymous?", anonymous":""}${r.photo_path?", photo":""}`),del);
+    del.onclick=async()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again";return}
+      try{if(r.photo_path)await api("/storage/v1/object/hunt-photos",{method:"DELETE",body:{prefixes:[r.photo_path]}});
+        await api("/rest/v1/reports?id=eq."+r.id,{method:"DELETE"});POOLC={};renderMyHunts()}catch(e){del.textContent="Failed, retry";del.dataset.sure=""}};
+    ul.appendChild(li)}}
+$("acDel").onclick=async()=>{const b=$("acDel"), m=$("acMsg");
+  if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to delete everything";m.textContent="This deletes your account, saved spots on the account, shared hunts and photos. Spots and the log on this phone stay.";return}
+  m.textContent="Deleting...";
+  try{const files=await api("/storage/v1/object/list/hunt-photos",{method:"POST",body:{prefix:AUTH.uid+"/",limit:1000}});
+    if(files&&files.length)await api("/storage/v1/object/hunt-photos",{method:"DELETE",body:{prefixes:files.map(f=>AUTH.uid+"/"+f.name)}});
+    await rpc("delete_my_account",{}); saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();
+    b.dataset.sure="";b.textContent="Delete my account";renderAccount();m.textContent="Your account and everything in it is deleted.";if(spot())run()}
+  catch(e){m.textContent="Could not delete yet: "+e.message+". Try again with signal.";b.dataset.sure="";b.textContent="Delete my account"}};
 $("acSend").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){m.textContent="Enter your email address.";return}
   m.textContent="Sending...";
