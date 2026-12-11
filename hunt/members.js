@@ -65,10 +65,12 @@ $("acSend").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(
   m.textContent="Sending...";
   try{await authCall("otp",{email,create_user:true});$("acCodeRow").hidden=false;$("acCode").focus();m.textContent=`Sent to ${email}. Tap the link in the email, or type the code if it has one. It can take a minute. Check spam too.`}
   catch(e){m.textContent="Could not send the code: "+e.message}};
-$("acGo").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(), code=$("acCode").value.replace(/\D/g,"");
-  if(code.length<6){m.textContent="Enter the code from the email.";return}
+$("acGo").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(), raw=$("acCode").value.trim(), code=raw.replace(/\D/g,"");
+  // Letters in the box mean a password. Only the app store review account has one: reviewers can't read our emails.
+  const pw=/[^\d\s-]/.test(raw);
+  if(!pw&&code.length<6){m.textContent="Enter the code from the email.";return}
   m.textContent="Signing in...";
-  try{keep(await authCall("verify",{type:"email",email,token:code}));m.textContent="";$("acCode").value="";$("acCodeRow").hidden=true;
+  try{keep(await authCall(pw?"token?grant_type=password":"verify",pw?{email,password:raw}:{type:"email",email,token:code}));m.textContent="";$("acCode").value="";$("acCodeRow").hidden=true;
     await loadProfile();await syncSpots();renderAccount();POOLC={};if(member()){memRun();if(spot())run()}}
   catch(e){m.textContent="That code did not work: "+e.message}};
 $("acOutBtn").onclick=async()=>{try{const t=await token();if(t)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+t}})}catch(e){}

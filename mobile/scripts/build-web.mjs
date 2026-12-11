@@ -29,7 +29,9 @@ html=html.replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com
 swap('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">','<link rel="stylesheet" href="vendor/leaflet.css">');
 swap('<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>','<script src="vendor/leaflet.js"></script>');
 swap('<link rel="manifest" href="manifest.webmanifest">\n','');
-swap('<script src="members.js"></script>','<script src="members.js"></script>\n<script src="native.js"></script>');
+const shots=process.env.SHOTS==="1"; // store screenshot build: demo spot + timed screen tour, never shipped
+if(shots)cpSync(join(root,"native","shots.js"),join(www,"shots.js"));
+swap('<script src="members.js"></script>','<script src="members.js"></script>\n<script src="native.js"></script>'+(shots?'\n<script src="shots.js"></script>':''));
 if(/googleapis|cdnjs/.test(html))throw new Error("a CDN link is still in index.html");
 wr(join(www,"index.html"),html);
 // Background check: shim + scoring + feeds + runner, one file (the runner engine has no modules).

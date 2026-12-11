@@ -15,3 +15,5 @@ Image.new("RGB",(1024,1024),GREEN).save(f"{out}/icon-background.png")
 for name in ("splash","splash-dark"):
     place(Image.new("RGBA",(2732,2732),INK+(255,)),logo,720).convert("RGB").save(f"{out}/{name}.png")
 print("icons drawn")
+# Google Play feature graphic, 1024 x 500: the full logo on marsh green.
+fg=place(Image.new("RGBA",(1024,500),GREEN+(255,)),logo,560); fg.convert("RGB").save(f"{out}/play-feature-graphic.png")
