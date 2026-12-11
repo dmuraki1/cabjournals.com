@@ -72,7 +72,7 @@ async function run(){
         hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))});
       (S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score}
     RES={at:Date.now(),tz,days,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
-    S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render();
+    S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
     st.className="status err";
     const old=S.last[sp.id];
@@ -142,9 +142,9 @@ async function latestFrame(sat,lat,lon){ // ask for the last two hours of frames
   const ok=await Promise.all(cand.map(t=>probe(gibsUrl(sat,t).replace("{z}/{y}/{x}",`5/${y}/${x}`),12000)));
   const i=ok.indexOf(true);return i<0?null:cand[i]}
 const fogClock=iso=>{const d=new Date(iso), ago=Math.round((Date.now()-d)/6e4);
-  return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",timeZone:(RES&&RES.tz)||undefined})+` (${ago<90?ago+" min":Math.round(ago/60)+" hr"} ago)`};
+  return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",timeZone:(RES&&RES.spotId===S.active&&RES.tz)||undefined})+` (${ago<90?ago+" min":Math.round(ago/60)+" hr"} ago)`};
 function fogLayer(t){if(!FOG.layers[t])FOG.layers[t]=L.tileLayer(gibsUrl(FOG.sat,t),{maxNativeZoom:7,maxZoom:11,minZoom:4,opacity:0,
-  attribution:`Satellite: NOAA GOES-${FOG.sat} GeoColor (CIRA), NASA GIBS. Labels: OpenStreetMap contributors, Natural Earth`}).addTo(FOG.map);return FOG.layers[t]}
+  attribution:`Satellite: NOAA GOES-${FOG.sat} GeoColor (CIRA), NASA GIBS`}).addTo(FOG.map);return FOG.layers[t]}
 function fogShow(t){for(const k in FOG.layers)FOG.layers[k].setOpacity(k===t?1:0);$("fogTime").textContent=`GOES-${FOG.sat} picture from ${fogClock(t)}.`}
 function fogStop(){if(FOG.timer){clearInterval(FOG.timer);FOG.timer=null}$("fogPlay").textContent="Play last 2 hours";$("fogPlay").setAttribute("aria-pressed","false");if(FOG.times.length)fogShow(FOG.times[FOG.times.length-1])}
 $("fogPlay").onclick=()=>{if(!FOG.map||!FOG.times.length)return; if(FOG.timer){fogStop();return}
@@ -153,10 +153,11 @@ $("fogPlay").onclick=()=>{if(!FOG.map||!FOG.times.length)return; if(FOG.timer){f
 function fogMapInit(sp){
   if(!window.L){$("fogTime").textContent="The map did not load. Check your signal.";return false}
   if(!FOG.map){FOG.map=L.map("fogMap",{zoomControl:true,attributionControl:true,scrollWheelZoom:false,minZoom:4,maxZoom:11});
-    L.tileLayer(GIBS+"Reference_Features_15m/default/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png",{maxNativeZoom:13,maxZoom:11,pane:"overlayPane",zIndex:500}).addTo(FOG.map);
-    L.tileLayer(GIBS+"Reference_Labels_15m/default/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png",{maxNativeZoom:13,maxZoom:11,pane:"overlayPane",zIndex:600}).addTo(FOG.map)}
+    FOG.map.createPane("ref"); FOG.map.getPane("ref").style.zIndex=450; FOG.map.getPane("ref").style.pointerEvents="none";
+    L.tileLayer.wms("https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer",
+      {layers:"States,Counties,Primary Roads,Incorporated Places",format:"image/png",transparent:true,pane:"ref",opacity:.75,attribution:"Roads and towns: US Census TIGERweb"}).addTo(FOG.map)}
   for(const k in FOG.layers)FOG.map.removeLayer(FOG.layers[k]); FOG.layers={}; FOG.times=[];
-  FOG.map.setView([sp.lat,sp.lon],8);
+  FOG.map.setView([sp.lat,sp.lon],7);
   if(FOG.dot)FOG.dot.setLatLng([sp.lat,sp.lon]);else FOG.dot=L.marker([sp.lat,sp.lon],{interactive:false,icon:L.divIcon({className:"",html:'<div class="pin"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(FOG.map);
   setTimeout(()=>FOG.map.invalidateSize(),50); return true}
 async function fogStations(lat,lon,tz){
@@ -201,7 +202,7 @@ async function fogRun(force){
   FOG.busy=true; FOG.spot=sp.id+":"+sp.lat+","+sp.lon; FOG.at=Date.now(); fogStop();
   const lat=sp.lat.toFixed(4), lon=sp.lon.toFixed(4), ss=starSector(sp.lat,sp.lon);
   $("fogLinks").innerHTML=""; const lk=(t,u)=>{const a=el("a",null,t);a.href=u;a.target="_blank";a.rel="noopener";$("fogLinks").appendChild(a)};
-  lk("Live loop, 5 min behind (NOAA)",`https://www.star.nesdis.noaa.gov/goes/sector_band.php?sat=${ss.sat}&sector=${ss.sec}&band=GEOCOLOR&length=24`);
+  lk("Live loop, about 10 min behind (NOAA)",`https://www.star.nesdis.noaa.gov/goes/sector_band.php?sat=${ss.sat}&sector=${ss.sec}&band=GEOCOLOR&length=24`);
   lk("Ceiling and visibility map","https://aviationweather.gov/gfa/#ceil");
   if(inCA(sp.lat,sp.lon))lk("Caltrans QuickMap","https://quickmap.dot.ca.gov/");
   try{
