@@ -1,0 +1,63 @@
+# Builds the CAB Limits Hunt phone apps from hunt/ (the web app) and mobile/ (the native shell).
+# Runs on GitHub's machines, Mac included, so no one needs a Mac. Free for a public repo.
+# Store signing and upload steps switch on once the Apple and Google developer accounts exist.
+name: Phone apps
+on:
+  push:
+    paths: ["hunt/**", "mobile/**", ".github/workflows/mobile.yml"]
+  workflow_dispatch:
+concurrency: {group: "mobile-${{ github.ref }}", cancel-in-progress: true}
+defaults: {run: {working-directory: mobile}}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - run: npm ci
+      - run: npm run web
+      - name: Phone build tests (alerts, background check without Intl)
+        run: npm test
+      - name: Bird report pool tests
+        run: node ../hunt/tests/pool-test.js
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - run: npm ci
+      - run: npm run sync -- android
+      - name: Build Android test app (APK) and store bundle (AAB, unsigned until the Play account exists)
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon assembleDebug bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-test-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+  ios:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json}
+      - run: npm ci
+      - run: npm run sync -- ios
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Build for the iPhone simulator (no signing until the Apple account exists)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+          test -d build/Build/Products/Debug-iphonesimulator/App.app
+      - name: Zip the simulator app
+        run: cd build/Build/Products/Debug-iphonesimulator && zip -qr ../../../../ios-simulator-app.zip App.app
+      - uses: actions/upload-artifact@v4
+        with: {name: ios-simulator-app, path: mobile/ios-simulator-app.zip, retention-days: 14}

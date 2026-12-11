@@ -252,4 +252,44 @@ function fogRead(st){const ok=st.filter(s=>s.visMi!=null||s.ceil!=null);if(!ok.l
 // STAR live loop sector for the pin (5 minute imagery, a picture rather than a map).
 function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42?"pnw":"psw"):(lat>=41?"nr":"sr")};
   return {sat:"G19",sec:lon<-97?(lat>=40?"np":"sp"):lon<-87?(lat>=37?"umv":"smv"):lat>=40?(lon<-78?"cgl":"ne"):"se"}}
-if(typeof module!=="undefined")module.exports={bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// ---------- five mornings and good-morning alerts ----------
+// The next five mornings from the raw feeds. After noon today's morning is over, so the list starts tomorrow.
+// Used by the web app and by the phone app's background check, so both show the same numbers.
+function forecastDays(model,nws,north,rep,pool,nowMs){
+  const tz=model.tz||(nws&&nws.tz), rows=mergeNws(model.rows,nws&&nws.grid,tz), wx=buildDays(rows);
+  const dates=Object.keys(wx).sort(), nowKey=localKey(new Date(nowMs),tz), today=nowKey.slice(0,10), late=+nowKey.slice(11,13)>=12;
+  const i0=Math.max(1,dates.indexOf(today)+(late?1:0)), days=[];
+  for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north||{},rep,nws&&nws.alerts,pool);
+    days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
+      f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
+      wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
+      hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))})}
+  return {tz,today,days};
+}
+// Milliseconds for a wall-clock time (date "YYYY-MM-DD", hour, minute) in a time zone.
+function zonedMs(date,h,m,tz){const guess=Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8,10),h,m);
+  let t=guess;for(let i=0;i<2;i++){const k=localKey(new Date(t),tz), mm=new Date(t).getUTCMinutes();
+    const seen=Date.UTC(+k.slice(0,4),+k.slice(5,7)-1,+k.slice(8,10),+k.slice(11,13),mm);t+=guess-seen}return t}
+// A stable number for one spot and morning, so a newer forecast replaces the old alert instead of adding a second one.
+function alertId(spotId,date){let h=7;for(const c of spotId+"|"+date)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)%2000000000+1}
+const ALERT_MIN=65; // "Good" or better
+const ALERT_HOUR=19, ALERT_MIN_PAST=30; // 7:30 PM the evening before, at the spot
+// spots: [{id,name,tz,k,days:[{date,score,weatherOnly,wind,dir}]}]. sent: ids already shown. Returns alerts to schedule
+// and the ids to cancel (mornings that fell below the bar). An evening already past still alerts once, until 4 AM.
+function morningAlerts(spots,nowMs,opt){
+  const min=(opt&&opt.min)||ALERT_MIN, sent=new Set((opt&&opt.sent)||[]), out=[], cancel=[], horizon=(opt&&opt.horizonMs)||30*36e5;
+  for(const sp of spots||[])for(const d of sp.days||[]){
+    const id=alertId(sp.id,d.date), prev=new Date(Date.parse(d.date+"T12:00:00Z")-864e5).toISOString().slice(0,10);
+    const at=zonedMs(prev,ALERT_HOUR,ALERT_MIN_PAST,sp.tz), last=zonedMs(d.date,4,0,sp.tz);
+    if(d.score==null||d.score<min){cancel.push(id);continue}
+    if(nowMs>=last)continue;
+    if(at-nowMs>horizon)continue; // only the next evening: an alert set days ahead could fire on a forecast that has since gone bad
+    if(nowMs>=at&&sent.has(id))continue;
+    const b=bpg(d.score,sp.k||4), g=grade(d.score)[0].replace(/\..*$/,"");
+    const wind=d.wind!=null?` ${d.dir!=null?compass(d.dir)+" ":""}wind ${Math.round(d.wind)} mph.`:"";
+    out.push({id,spotId:sp.id,date:d.date,at:Math.max(at,nowMs+60000),
+      title:`${g} morning tomorrow at ${sp.name}`,
+      body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
+  return {alerts:out,cancel};
+}
+if(typeof module!=="undefined")module.exports={forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

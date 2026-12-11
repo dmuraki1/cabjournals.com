@@ -29,43 +29,7 @@ const todayIn=tz=>{try{return new Date().toLocaleDateString("en-CA",tz?{timeZone
 const fmtTime=(d,tz)=>{try{return new Date(d).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit",timeZone:tz||undefined})}catch(e){return ""}};
 const hr12=h=>(h%12||12)+(h<12?"a":"p");
 
-// ---------- data ----------
-async function getJSON(url,ms){
-  const c=new AbortController(), t=setTimeout(()=>c.abort(),ms||15000);
-  try{const r=await fetch(url,{signal:c.signal,headers:{Accept:"application/geo+json, application/json"}});if(!r.ok)throw new Error(r.status+" "+url.split("?")[0]);return await r.json()}
-  finally{clearTimeout(t)}
-}
-// Model data: 14 days back for the storm cycle, 7 ahead. Also the backup when the Weather Service is unreachable.
-async function fetchModel(lat,lon){
-  const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,dew_point_2m,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility,cloud_cover,weather_code,precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&past_days=14&forecast_days=7`);
-  const h=j.hourly, rows=h.time.map((t,i)=>({t:t.slice(0,13),temp:h.temperature_2m[i],dew:h.dew_point_2m[i],p:h.pressure_msl[i],wind:h.wind_speed_10m[i],gust:h.wind_gusts_10m[i],dir:h.wind_direction_10m[i],vis:h.visibility[i],cloud:h.cloud_cover[i],code:h.weather_code[i],rain:h.precipitation[i],windSrc:"model"}));
-  return {rows,tz:j.timezone};
-}
-async function fetchNorth(lat,lon){ // nightly lows about 275 miles north: freeze-up there pushes birds down
-  const j=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${Math.min(lat+4,70).toFixed(3)}&longitude=${lon}&daily=temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&past_days=5&forecast_days=7`);
-  const o={};j.daily.time.forEach((t,i)=>o[t]=j.daily.temperature_2m_min[i]);return o;
-}
-// National Weather Service, read directly: the forecast grid for the pin, fog alerts, and the nearest station's live reading.
-async function fetchNws(lat,lon){
-  const p=(await getJSON(`https://api.weather.gov/points/${lat},${lon}`)).properties;
-  const out={tz:p.timeZone,office:p.gridId,place:p.relativeLocation&&p.relativeLocation.properties?`${p.relativeLocation.properties.city}, ${p.relativeLocation.properties.state}`:""};
-  const jobs=[
-    getJSON(p.forecastGridData,20000).then(g=>{out.grid=g.properties;out.issued=g.properties.updateTime}),
-    getJSON(`https://api.weather.gov/alerts/active?point=${lat},${lon}`).then(a=>{out.alerts={};
-      for(const f of a.features||[]){const pr=f.properties;if(!/Fog/i.test(pr.event))continue;
-        const s=new Date(pr.onset||pr.effective), e=new Date(pr.ends||pr.expires);
-        for(let t=+s,n=0;t<=+e&&n<240;t+=36e5,n++){const d=new Date(t).toLocaleDateString("en-CA",{timeZone:p.timeZone});out.alerts[d]={event:pr.event,dense:/Dense/i.test(pr.event)}}}}),
-    getJSON(p.observationStations).then(async st=>{
-      for(const f of (st.features||[]).slice(0,3)){ // nearest station first; skip one that is not reporting wind
-        try{const o=(await getJSON(`https://api.weather.gov/stations/${f.properties.stationIdentifier}/observations/latest`)).properties;
-          if(o.windSpeed&&o.windSpeed.value!=null){out.obs={id:f.properties.stationIdentifier,name:f.properties.name,at:o.timestamp,
-            wind:toMph(o.windSpeed.value,o.windSpeed.unitCode),gust:o.windGust&&o.windGust.value!=null?toMph(o.windGust.value,o.windGust.unitCode):null,
-            dir:o.windDirection?o.windDirection.value:null,text:o.textDescription||"",visMi:o.visibility&&o.visibility.value!=null?o.visibility.value/1609:null,
-            tempF:o.temperature&&o.temperature.value!=null?o.temperature.value*9/5+32:null};break}}catch(e){}}})
-  ];
-  await Promise.allSettled(jobs);
-  return out;
-}
+// Weather feeds (getJSON, fetchModel, fetchNorth, fetchNws) live in feeds.js.
 
 // ---------- forecast ----------
 let RES=null, SEL=0, BUSY=false;
@@ -77,20 +41,12 @@ async function run(){
     const [mR,nR,wR]=await Promise.allSettled([fetchModel(lat,lon),fetchNorth(sp.lat,lon),fetchNws(lat,lon)]);
     if(mR.status!=="fulfilled")throw new Error("no model data");
     const nws=wR.status==="fulfilled"?wR.value:null, north=nR.status==="fulfilled"?nR.value:{};
-    const tz=mR.value.tz||(nws&&nws.tz);
-    const rows=mergeNws(mR.value.rows,nws&&nws.grid,tz), wx=buildDays(rows);
-    const dates=Object.keys(wx).sort(), today=todayIn(tz), late=+localKey(new Date(),tz).slice(11,13)>=12; // after noon the morning is over: start with tomorrow
-    const i0=Math.max(1,dates.indexOf(today)+(late?1:0));
-    const rep=S.reports[sp.id]||null, days=[];
-    let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,today):null}catch(e){} // other members' reports around this spot, zones only
-    for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north,rep,nws&&nws.alerts,pool);
-      days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
-        f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
-        wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
-        hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))});
-      (S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score}
+    const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
+    let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
+    const {tz,days}=forecastDays(mR.value,nws,north,rep,pool,Date.now()); // the next five mornings, scored in core.js
+    for(const r of days)(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;
     RES={at:Date.now(),tz,days,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
-    S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
+    S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
     st.className="status err";
     const old=S.last[sp.id];
@@ -306,7 +262,7 @@ $("installBtn").onclick=async()=>{if(!deferred)return;deferred.prompt();try{awai
 // Updates: check for a new version on open and every time the app comes back to the front. When a new version takes over, reload
 // right away unless the hunter is typing, in which case reload the next time the app is reopened.
 let SWREG=null, STALE=false;
-if("serviceWorker" in navigator&&location.protocol==="https:"){
+if("serviceWorker" in navigator&&location.protocol==="https:"&&!window.Capacitor){ // the store app ships its files inside the app, no service worker
   const had=!!navigator.serviceWorker.controller;
   navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{SWREG=r;r.update().catch(()=>{})}).catch(()=>{});
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had)return;
