@@ -237,23 +237,97 @@ function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hi
       persist();renderSpots();render();if(S.active)run()};
     acts.append(use,del); li.append(nm,acts); ul.appendChild(li)}}
 
-// ---------- hunt log ----------
-function renderLog(){const sp=spot(), t=$("lgTable"); t.textContent="";
-  if(!$("lgDate").value)$("lgDate").value=todayIn(RES&&RES.tz);
-  if(!sp){$("lgSum").textContent="Pick a spot first. Each spot keeps its own log.";return}
+// ---------- hunt journal ----------
+// One entry per spot and morning: {date,guns,birds,geese,score,notes,wx,wxEdit,shared}. wx is the weather the app pulled for that
+// morning (fetchHuntWx in feeds.js). wxEdit holds only the fields the hunter changed, so a later pull never overwrites an edit.
+const WXIN={temp:"lgTemp",wind:"lgWind",gust:"lgGust",dir:"lgDir",sky:"lgSky"}, WXNAME={temp:"temp",wind:"wind",gust:"gusts",dir:"wind direction",sky:"sky"};
+let JR={spot:null,edit:null,auto:null,state:"",seq:0,tried:{},filling:false};
+for(const w of WINDS)$("lgDir").appendChild(new Option(w,w));
+for(const w of SKIES)$("lgSky").appendChild(new Option(w,w));
+const jFind=d=>{const sp=spot();return sp&&d?(S.log[sp.id]||[]).find(x=>x.date===d)||null:null};
+const jDay=d=>{const x=new Date(d+"T12:00"), o={weekday:"short",month:"short",day:"numeric"};if(x.getFullYear()!==new Date().getFullYear())o.year="numeric";return x.toLocaleDateString([],o)};
+const wxMine=f=>$(WXIN[f]).dataset.mine==="1";
+const wxIn=f=>{const v=$(WXIN[f]).value;return v===""?null:f==="dir"||f==="sky"?v:Math.round(+v)};
+const wxSource=a=>a.src==="station"?`Measured at ${a.stn||"the nearest Weather Service station"}${a.stnId?` (${a.stnId})`:""}${a.mi!=null?`, ${a.mi<1?"under a mile":a.mi+(a.mi===1?" mile":" miles")} from your pin`:""}, 6 AM to noon.`
+  :"From weather model data for your pin, 6 AM to noon. No Weather Service station reading was on file for that morning.";
+function wxNote(){const a=JR.auto, m=$("lgWxMsg");
+  $("lgWxRow").hidden=!(a&&Object.keys(WXIN).some(wxMine)); $("lgWxMore").textContent=a?wxLine({wx:a}).more:"";
+  m.textContent=!spot()?"":JR.state==="load"?"Pulling the weather for that morning...":!$("lgDate").value?"Pick the date and the weather for that morning fills in."
+    :a?wxSource(a)+(a.partial?" The morning isn't over, so this is the weather so far. It updates after noon.":"")+" Change anything that doesn't match what you saw."
+    :JR.state==="none"?"The weather for that morning isn't available yet. Save the hunt anyway and it fills in on its own, or type in what you saw.":""}
+function wxFill(force){ // put pulled values in the boxes the hunter has not changed
+  for(const f in WXIN){const b=$(WXIN[f]);if(wxMine(f)&&!force)continue;delete b.dataset.mine;const v=JR.auto?JR.auto[f]:null;b.value=v==null?"":v}
+  wxNote()}
+for(const f in WXIN)$(WXIN[f]).onchange=()=>{const b=$(WXIN[f]), v=wxIn(f), a=JR.auto?JR.auto[f]:null;
+  if(v==null&&a!=null){b.value=a;delete b.dataset.mine} // emptied: back to the pulled value
+  else if(v!=null&&String(v)!==String(a))b.dataset.mine="1"; else delete b.dataset.mine;
+  wxNote()};
+$("lgWxPull").onclick=()=>wxFill(true);
+async function jPull(){const sp=spot(), date=$("lgDate").value; if(!sp||!date){JR.state="";wxNote();return}
+  if(date>todayIn(RES&&RES.tz)){JR.state="none";wxNote();return}
+  const seq=++JR.seq; JR.state="load"; wxNote();
+  let wx=null; try{wx=await fetchHuntWx(sp.lat.toFixed(4),sp.lon.toFixed(4),date)}catch(e){}
+  if(seq!==JR.seq)return; // the date or the spot changed while this was loading
+  if(wx)JR.auto=wx; JR.state=JR.auto?"ok":"none"; wxFill()}
+// Point the form at a morning. A morning already in the journal loads for editing. keep = the hunter changed the date by hand,
+// so what they typed stays and only the weather is pulled again.
+function jOpen(date,keep){const e=jFind(date); JR.seq++; $("lgDate").value=date||"";
+  for(const f in WXIN){const b=$(WXIN[f]);delete b.dataset.mine;b.value=""}
+  if(e){JR.edit=e.date; JR.auto=e.wx||null; $("lgGuns").value=e.guns; $("lgBirds").value=e.birds; $("lgGeese").value=e.geese||""; $("lgNotes").value=e.notes||"";
+    for(const f in WXIN){const b=$(WXIN[f]), v=wxVal(e,f);b.value=v==null?"":v;if(e.wxEdit&&e.wxEdit[f]!=null&&e.wxEdit[f]!=="")b.dataset.mine="1"}}
+  else{JR.auto=null; if(!keep){JR.edit=null;$("lgBirds").value="";$("lgGeese").value="";$("lgNotes").value=""}}
+  JR.state=JR.auto?"ok":""; $("lgH").textContent=JR.edit?"Edit hunt: "+jDay(JR.edit):"Hunt journal"; $("lgAdd").textContent=JR.edit?"Save changes":"Save hunt"; $("lgCancel").hidden=!JR.edit;
+  wxNote(); if(date&&(!JR.auto||JR.auto.partial))jPull()}
+$("lgDate").onchange=()=>{$("lgMsg").textContent="";jOpen($("lgDate").value,true)};
+$("lgCancel").onclick=()=>{$("lgMsg").textContent="";const t=todayIn(RES&&RES.tz);jOpen(jFind(t)?"":t)};
+function wxCredit(e){const a=e.wx, mine=Object.keys(WXIN).filter(f=>e.wxEdit&&e.wxEdit[f]!=null&&e.wxEdit[f]!=="").map(f=>WXNAME[f]);
+  const who=mine.length?(mine.length>1?mine.slice(0,-1).join(", ")+" and "+mine[mine.length-1]:mine[0])+" entered by you.":"";
+  if(!a)return who?"Weather entered by you.":"";
+  return (a.src==="station"?`Measured at ${a.stn||"the nearest Weather Service station"}${a.stnId?` (${a.stnId})`:""}${a.mi!=null?`, ${a.mi<1?"under a mile":a.mi+(a.mi===1?" mile":" miles")} from your pin`:""}.`:"Weather model data for your pin.")
+    +(a.partial?" Morning not over when this was pulled, it updates after noon.":"")+(who?" "+who.charAt(0).toUpperCase()+who.slice(1):"")}
+function jList(){const sp=spot(), box=$("lgList"); box.textContent=""; if(!sp)return;
   const l=(S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)), k=bpgFactor(l);
-  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A top-end morning here is worth about ${k.k.toFixed(1)} birds a gun${k.n<3?", still mostly the starting estimate":""}.`:`No hunts logged at ${sp.name} yet.`;
-  if(!l.length)return;
-  const hd=el("tr");["Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
-  for(const e of l){const tr=el("tr");[e.date.slice(5).replace("-","/"),e.score?bpg(e.score,k.k).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
+  for(const e of l){const a=el("article","jr"), h=el("div","jh"), w=wxLine(e), acts=el("div","row");
+    h.append(el("h3","jd",jDay(e.date)),el("span","jb",`${e.birds} duck${e.birds===1?"":"s"}${e.geese?`, ${e.geese} ${e.geese===1?"goose":"geese"}`:""}`));
+    a.append(h,el("p","jl",`${e.guns} gun${e.guns>1?"s":""}, ${(e.birds/e.guns).toFixed(1)} ducks a gun.${e.score?` Forecast said ${bpg(e.score,k.k).toFixed(1)}.`:""}`));
+    if(w.main)a.append(el("p","jw",w.main.charAt(0).toUpperCase()+w.main.slice(1)+"."+(w.more?" "+w.more:"")),el("p","small muted",wxCredit(e)));
+    else a.append(el("p","small muted","No weather on this one yet. It fills in on its own when the journal is open with signal."));
+    if(e.notes)a.append(el("p","jn",e.notes));
+    const ed=el("button","btn ghost","Edit"), del=el("button","btn danger","Delete"); ed.type=del.type="button";
+    ed.onclick=()=>{$("lgMsg").textContent="";jOpen(e.date);window.scrollTo(0,0)};
+    del.onclick=()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again to delete";return}
+      S.log[sp.id]=(S.log[sp.id]||[]).filter(x=>x.date!==e.date);persist();if(JR.edit===e.date)jOpen("");renderLog();render()};
+    acts.append(ed,del); a.append(acts); box.appendChild(a)}}
+// Entries saved with no signal, and mornings that were not over when they were logged, get their weather on a later visit.
+async function jBackfill(){const sp=spot(); if(!sp||JR.filling)return; JR.filling=true;
+  try{const today=todayIn(RES&&RES.tz); let n=0;
+    for(const e of (S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date))){const k=sp.id+"|"+e.date;
+      if((e.wx&&!e.wx.partial)||e.date>today||n>=6||(JR.tried[k]&&Date.now()-JR.tried[k]<30*6e4))continue;
+      if(e.wx&&Date.now()-(e.wx.at||0)<30*6e4)continue;
+      JR.tried[k]=Date.now(); n++;
+      let wx=null; try{wx=await fetchHuntWx(sp.lat.toFixed(4),sp.lon.toFixed(4),e.date)}catch(x){}
+      const cur=wx&&spot()&&spot().id===sp.id?(S.log[sp.id]||[]).find(x=>x.date===e.date):null; if(!cur)continue;
+      cur.wx=wx; persist(); jList(); if(JR.edit===e.date){JR.auto=wx;JR.state="ok";wxFill()}}
+  }finally{JR.filling=false}}
+function renderLog(){const sp=spot(), today=todayIn(RES&&RES.tz); $("lgDate").max=today;
+  if(!sp){$("lgSum").textContent="Pick a spot first. Each spot keeps its own journal.";$("lgList").textContent="";wxNote();return}
+  if(JR.spot!==sp.id){JR.spot=sp.id;$("lgMsg").textContent="";jOpen(jFind(today)?"":today)} // first visit, or a different spot: start the form clean
+  const l=S.log[sp.id]||[], k=bpgFactor(l);
+  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} in the journal at ${sp.name}. A top-end morning here is worth about ${k.k.toFixed(1)} birds a gun${k.n<3?", still mostly the starting estimate":""}.`:`No hunts in the journal at ${sp.name} yet.`;
+  jList(); jBackfill()}
 $("lgAdd").onclick=async()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
-  const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
-  if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
-  const score=(S.scores[sp.id]||{})[date]||0; // the forecast on file for that morning tunes birds per gun
-  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date); l.push({date,guns,birds,score,notes:$("lgNotes").value.trim()}); S.log[sp.id]=l; persist();
-  m.textContent=score?"Saved.":"Saved. No forecast on file for that date, so it will not tune the birds per gun estimate.";
-  $("lgBirds").value="";$("lgNotes").value="";renderLog();render();
-  if(typeof member==="function"&&member()&&$("lgShare").checked){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x}};
+  const date=$("lgDate").value, guns=Math.max(1,Math.round(+$("lgGuns").value)||1), birds=Math.round(+$("lgBirds").value), geese=Math.max(0,Math.round(+$("lgGeese").value)||0);
+  if(!date||$("lgBirds").value===""||!(birds>=0)){m.textContent="Enter the date and how many ducks you bagged. Zero counts.";return}
+  if(date>todayIn(RES&&RES.tz)){m.textContent="That morning hasn't happened yet.";return}
+  const l=S.log[sp.id]||[], prev=l.find(x=>x.date===date)||null, was=JR.edit;
+  const e={date,guns,birds,score:(prev&&prev.score)||(S.scores[sp.id]||{})[date]||0,notes:$("lgNotes").value.trim()}; // the forecast on file for that morning tunes birds per gun
+  if(geese)e.geese=geese; if(JR.auto)e.wx=JR.auto; if(prev&&prev.shared)e.shared=true;
+  const mine={}; for(const f in WXIN){const v=wxIn(f);if(v!=null&&wxMine(f))mine[f]=v} if(Object.keys(mine).length)e.wxEdit=mine;
+  S.log[sp.id]=l.filter(x=>x.date!==date&&x.date!==was).concat(e); persist();
+  const today=todayIn(RES&&RES.tz); jOpen(date===today||jFind(today)?"":today); renderLog(); render();
+  m.textContent=(was?"Changes saved.":"Saved.")+(e.score||was?"":" No forecast on file for that date, so it will not tune the birds per gun estimate.")+(e.wx||e.wxEdit?"":" Weather fills in on its own once it's available.");
+  if(typeof member==="function"&&member()&&$("lgShare").checked&&!e.shared){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x;
+    if(/^ (Shared|You already shared)/.test(x)){e.shared=true;persist()}}};
 
 // ---------- install ----------
 let deferred=null;

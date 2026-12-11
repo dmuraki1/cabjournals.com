@@ -53,7 +53,7 @@ async function renderMyHunts(){const ul=$("acHunts"); if(!ul||!AUTH)return;
         await api("/rest/v1/reports?id=eq."+r.id,{method:"DELETE"});POOLC={};renderMyHunts()}catch(e){del.textContent="Failed, retry";del.dataset.sure=""}};
     ul.appendChild(li)}}
 $("acDel").onclick=async()=>{const b=$("acDel"), m=$("acMsg");
-  if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to delete everything";m.textContent="This deletes your account, saved spots on the account, shared hunts and photos. Spots and the log on this phone stay.";return}
+  if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Tap again to delete everything";m.textContent="This deletes your account, saved spots on the account, shared hunts and photos. Spots and the journal on this phone stay.";return}
   m.textContent="Deleting...";
   try{const files=await api("/storage/v1/object/list/hunt-photos",{method:"POST",body:{prefix:AUTH.uid+"/",limit:1000}});
     if(files&&files.length)await api("/storage/v1/object/hunt-photos",{method:"DELETE",body:{prefixes:files.map(f=>AUTH.uid+"/"+f.name)}});
@@ -111,7 +111,7 @@ async function memberPool(sp,today){
   const rows=poolRows(await rpc("zone_reports",{zones:zoneRing(z,1).map(r=>r.zone),since:isoDay(today,-7)}),z);
   POOLC[key]={at:Date.now(),rows};return rows}
 
-// ---------- share a hunt from the log ----------
+// ---------- share a hunt from the journal ----------
 function renderShare(){const box=$("lgShareBox"); if(!box)return; box.hidden=!member();
   $("lgShareNote").textContent=spot()?"Members see only the zone (about 10 miles across), never your pin.":"Pick a spot first."}
 async function photoBlob(file){ // re-draw the picture: drops GPS and every other hidden tag, and shrinks it for the upload

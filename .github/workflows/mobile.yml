@@ -21,6 +21,8 @@ jobs:
         run: npm test
       - name: Bird report pool tests
         run: node ../hunt/tests/pool-test.js
+      - name: Hunt journal weather tests
+        run: node ../hunt/tests/journal-test.js
   android:
     needs: test
     runs-on: ubuntu-latest

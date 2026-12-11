@@ -9,9 +9,9 @@ function moonIllum(date){ // fraction lit, 0 new .. 1 full
   const age=(((date.getTime()-ref)/864e5)%syn+syn)%syn;
   return {illum:(1-Math.cos(2*Math.PI*age/syn))/2, age};
 }
+function moonName(date){const {illum,age}=moonIllum(date);return illum<.1?"new moon":illum>.9?"full moon":(age<14.77?"waxing ":"waning ")+(illum<.5?"crescent":"gibbous")}
 function scoreMoon(date){
-  const {illum,age}=moonIllum(date);
-  const name=illum<.1?"new moon":illum>.9?"full moon":(age<14.77?"waxing ":"waning ")+(illum<.5?"crescent":"gibbous");
+  const {illum}=moonIllum(date), name=moonName(date);
   return {s:illum>.85?.1:1-.7*illum, why:`${name}, ${Math.round(illum*100)}% lit. ${illum>.6?"Bright night, birds may feed in the dark and fly late.":illum<.35?"Dark night, morning feeding flights are more likely.":"Middling moonlight, little effect."}`};
 }
 function scoreFront(m,prev){
@@ -292,4 +292,57 @@ function morningAlerts(spots,nowMs,opt){
       body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
   return {alerts:out,cancel};
 }
-if(typeof module!=="undefined")module.exports={forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// ---------- hunt journal: what the weather did on a hunt morning ----------
+// The same 6 AM to noon window the forecast scores. obs = readings from the nearest Weather Service station inside that window:
+// [{temp(F),wind,gust(mph),dir(deg),visMi,p(mb),text,cover(0 clear..2 overcast)}]. hours = model rows for the pin (same shape buildDays takes).
+// Measured readings win when there are at least three of them; the model fills pressure, rain and anything the station does not report.
+// temp, wind and gust come back as whole numbers and dir as a compass point, so the journal can tell a hunter's edit from the pulled value.
+const SKIES=["Clear","Partly cloudy","Overcast","Fog","Rain","Snow"];
+const WINDS=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+function meanDir(rows){const v=rows.filter(r=>r.dir!=null&&r.wind!=null&&r.wind>0); if(!v.length)return null;
+  const u=avg(v.map(r=>Math.sin(r.dir*Math.PI/180)*r.wind)), w=avg(v.map(r=>Math.cos(r.dir*Math.PI/180)*r.wind));
+  return compass((Math.atan2(u,w)*180/Math.PI+360)%360)}
+const skyFromCover=c=>c==null?null:c<.5?"Clear":c<1.5?"Partly cloudy":"Overcast";
+function huntWx(date,hours,obs,stn){
+  const am=(hours||[]).filter(r=>r&&r.t&&r.t.slice(0,10)===date&&+r.t.slice(11,13)>=6&&+r.t.slice(11,13)<=12);
+  const ob=(obs||[]).filter(o=>o&&o.wind!=null), st=ob.length>=3, pk=(a,k)=>a.map(r=>r[k]).filter(v=>v!=null&&!isNaN(v));
+  if(!st&&am.length<3)return null;
+  const R=x=>x==null?null:Math.round(x), few=n=>Math.max(2,Math.ceil(n/4)), out={src:st?"station":"model"};
+  if(st){
+    const t=pk(ob,"temp"), g=pk(ob,"gust"), vis=pk(ob,"visMi"), n=ob.length, has=re=>ob.filter(o=>re.test(o.text||"")).length>=few(n);
+    out.temp=R(avg(t)); out.tLo=t.length?R(Math.min(...t)):null; out.tHi=t.length?R(Math.max(...t)):null;
+    out.wind=R(avg(pk(ob,"wind"))); out.gust=g.length?R(Math.max(...g)):null; out.dir=meanDir(ob);
+    out.visMi=vis.length?Math.round(Math.min(...vis)*10)/10:null;
+    out.sky=vis.filter(v=>v<1).length>=few(n)?"Fog":has(/snow|sleet|ice pellets/i)?"Snow":has(/rain|drizzle|shower|thunder/i)?"Rain":skyFromCover(avg(pk(ob,"cover")));
+    out.n=n; if(stn){out.stn=stn.name;out.stnId=stn.id;out.mi=stn.mi!=null?Math.round(stn.mi):null}
+  }else{
+    const t=pk(am,"temp"), g=pk(am,"gust"), vis=pk(am,"vis"), cl=avg(pk(am,"cloud")), code=n=>am.filter(r=>n.includes(r.code)).length;
+    out.temp=R(avg(t)); out.tLo=t.length?R(Math.min(...t)):null; out.tHi=t.length?R(Math.max(...t)):null;
+    out.wind=R(avg(pk(am,"wind"))); out.gust=g.length?R(Math.max(...g)):null; out.dir=meanDir(am);
+    out.visMi=vis.length?Math.round(Math.min(...vis)/1609*10)/10:null;
+    out.sky=code([45,48])+vis.filter(v=>v<1000).length>=2?"Fog":code([71,73,75,77,85,86])>=2?"Snow":pk(am,"rain").reduce((a,b)=>a+b,0)>=.02?"Rain":cl==null?null:cl<30?"Clear":cl<70?"Partly cloudy":"Overcast";
+  }
+  if(out.gust!=null&&out.wind!=null&&out.gust<out.wind)out.gust=out.wind;
+  // Pressure: sea-level, from the station when it reports it, else the model. Trend is the change across the morning.
+  const ps=st?pk(ob,"p"):[], pm=pk(am,"p"), pp=ps.length>=2?ps:pm;
+  if(pp.length){out.press=Math.round(avg(pp)*10)/10; const d=pp[pp.length-1]-pp[0]; out.trend=pp.length<2?null:d>=1?"rising":d<=-1?"falling":"steady"}
+  if(am.length){out.rain=Math.round(pk(am,"rain").reduce((a,b)=>a+b,0)*100)/100}
+  const mn=moonIllum(new Date(date+"T06:00")); out.moon=moonName(new Date(date+"T06:00"))+", "+Math.round(mn.illum*100)+"% lit";
+  return out;
+}
+// One journal value: the hunter's own edit if there is one, else what the app pulled.
+const wxVal=(e,f)=>e&&e.wxEdit&&e.wxEdit[f]!=null&&e.wxEdit[f]!==""?e.wxEdit[f]:e&&e.wx&&e.wx[f]!=null?e.wx[f]:null;
+// The weather line on a journal entry, built from pulled values and edits.
+function wxLine(e){const v=f=>wxVal(e,f), w=e&&e.wx||{}, b=[], t=v("temp"), wd=v("wind"), g=v("gust"), d=v("dir"), sky=v("sky");
+  const own=f=>e&&e.wxEdit&&e.wxEdit[f]!=null&&e.wxEdit[f]!=="";
+  if(t!=null)b.push(`${t}\u00B0F`+(!own("temp")&&w.tLo!=null&&w.tHi!=null&&w.tHi-w.tLo>=4?` (${w.tLo} to ${w.tHi})`:""));
+  if(wd!=null)b.push(+wd<1?"calm":`${d?d+" ":""}wind ${wd} mph`+(g!=null&&+g>+wd+2?`, gusts ${g}`:""));
+  if(sky)b.push(String(sky).toLowerCase());
+  const x=[];
+  if(w.press!=null)x.push(`Pressure ${(w.press*.02953).toFixed(2)} in${w.trend?", "+w.trend:""}`);
+  if(w.rain!=null)x.push(w.rain>=.01?`Rain ${w.rain.toFixed(2)} in`:"No rain");
+  if(w.visMi!=null&&w.visMi<6&&!own("sky"))x.push(`Visibility down to ${w.visMi<1?w.visMi.toFixed(1):Math.round(w.visMi)} mi`);
+  if(w.moon)x.push(w.moon.charAt(0).toUpperCase()+w.moon.slice(1));
+  return {main:b.join(", "),more:x.join(". ")+(x.length?".":"")};
+}
+if(typeof module!=="undefined")module.exports={huntWx,wxVal,wxLine,SKIES,WINDS,moonName,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
