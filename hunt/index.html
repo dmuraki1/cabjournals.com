@@ -31,7 +31,7 @@
   <section id="v-forecast" class="view">
     <div id="welcome" class="panel" hidden>
       <h1>Know the morning before you set the alarm.</h1>
-      <p>Drop a pin on your blind. You get a score for each of the next five mornings, 6 AM to noon, built on wind, fog, the storm cycle, cold up north and the moon.</p>
+      <p>Drop a pin on your blind. You get a birds per gun forecast for each of the next five mornings, 6 AM to noon, built on wind, fog, the storm cycle, cold up north and the moon.</p>
       <p>Wind comes straight from the National Weather Service forecast for that exact spot.</p>
       <button class="btn" id="startBtn" type="button">Pick your spot</button>
     </div>
@@ -44,7 +44,7 @@
       <h3>Wind by the hour</h3>
       <div id="hours" class="hours"></div>
       <p id="hoursCap" class="small muted"></p>
-      <h3>Why this score</h3>
+      <h3>Why this forecast</h3>
       <div id="factors"></div>
       <p id="cover" class="small muted"></p>
     </section>
@@ -109,7 +109,6 @@
         <label for="lgDate">Date<input id="lgDate" type="date"></label>
         <label for="lgGuns">Guns<input id="lgGuns" type="number" min="1" max="20" inputmode="numeric" value="1"></label>
         <label for="lgBirds">Ducks bagged<input id="lgBirds" type="number" min="0" max="200" inputmode="numeric"></label>
-        <label for="lgScore">Score that day<input id="lgScore" type="number" min="1" max="100" inputmode="numeric" placeholder="auto"></label>
       </div>
       <label for="lgNotes">Notes<input id="lgNotes" type="text" maxlength="140" placeholder="Wind, fog, how birds worked"></label>
       <div class="row"><button class="btn" id="lgAdd" type="button">Add hunt</button><span id="lgMsg" class="small muted"></span></div>
@@ -123,13 +122,13 @@
   <!-- How -->
   <section id="v-how" class="view" hidden>
     <div class="panel prose">
-      <h2>How the score works</h2>
-      <p>Each morning gets 0 to 100 for 6 AM to noon. Missing pieces are left out and the rest is rescaled.</p>
+      <h2>How the forecast works</h2>
+      <p>Each morning, 6 AM to noon, is forecast in birds per gun. Behind it the factors below add up to a rating, and that rating times your spot's best-morning number gives birds per gun. The best-morning number starts at 4 and is tuned to your spot as you log hunts. Missing pieces are left out and the rest is rescaled.</p>
       <dl>
-        <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the score is weather only: it assumes average birds and tops out at 75, so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
+        <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the forecast is weather only: it assumes average birds and tops out at three quarters of your best-morning number (3.0 birds a gun at the starting estimate), so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
         <dt>Wind <span>20</span></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
         <dt>Storm cycle <span>11</span></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
-        <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and caps the day at 35. Dense fog caps at 40, calm overcast at 45, patchy fog at 65. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
+        <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day to about a third of your best-morning number (1.4 birds a gun at the starting estimate). Dense fog holds it to 1.6, calm overcast to 1.8, patchy fog to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
         <dt>Moon <span>5</span></dt><dd>A full moon lets birds feed all night and fly late.</dd>
         <dt>Front <span>4</span></dt><dd>Pressure change and temperature drop against the day before.</dd>
       </dl>
