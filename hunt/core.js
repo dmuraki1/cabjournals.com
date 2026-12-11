@@ -198,4 +198,24 @@ function mergeNws(rows,grid,tz){
     if(w.length){r.fog=true;r.denseFog=w.some(x=>/widespread|definite/.test(x.coverage||"")||/heavy/.test(x.intensity||""))}}
   return rows;
 }
-if(typeof module!=="undefined")module.exports={bpg,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind};
+// ---------- fog right now: pure helpers (no network) ----------
+// GOES-West covers the West, GOES-East the rest. NASA GIBS posts a GeoColor frame every 10 minutes, about 30 to 50 minutes late.
+const goesSat=lon=>lon<-105?"West":"East";
+function gibsTimes(nowMs,n){const step=6e5, t0=Math.floor((nowMs-20*6e4)/step)*step, out=[]; // newest candidate first
+  for(let i=0;i<(n||13);i++)out.push(new Date(t0-i*step).toISOString().slice(0,19)+"Z");return out}
+function loopTimes(latestIso,n){const t=Date.parse(latestIso), out=[];for(let i=(n||12)-1;i>=0;i--)out.push(new Date(t-i*6e5).toISOString().slice(0,19)+"Z");return out}
+function milesBetween(a1,o1,a2,o2){const r=Math.PI/180, dA=(a2-a1)*r, dO=(o2-o1)*r, h=Math.sin(dA/2)**2+Math.cos(a1*r)*Math.cos(a2*r)*Math.sin(dO/2)**2;return 3958.8*2*Math.asin(Math.min(1,Math.sqrt(h)))}
+function nearest(list,lat,lon,k,maxMi){return list.map(x=>Object.assign({},x,{mi:milesBetween(lat,lon,x.lat,x.lon)})).filter(x=>maxMi==null||x.mi<=maxMi).sort((a,b)=>a.mi-b.mi).slice(0,k)}
+// Lowest broken, overcast or sky-obscured layer from an NWS observation, in feet. null = no ceiling reported.
+function ceilingFt(layers){let lo=null;for(const c of layers||[]){if(!/BKN|OVC|VV/.test(c.amount||""))continue;const b=c.base&&c.base.value;
+  if(b==null)continue;const ft=/km/.test(c.base.unitCode||"")?b*3281:b*3.281;if(lo==null||ft<lo)lo=ft}return lo==null?null:Math.round(ft100(lo))}
+const ft100=x=>Math.round(x/100)*100;
+// Fog read from nearby stations: fogged = visibility under 1 mile or ceiling at or under 500 ft.
+function fogRead(st){const ok=st.filter(s=>s.visMi!=null||s.ceil!=null);if(!ok.length)return null;
+  const fogged=s=>(s.visMi!=null&&s.visMi<1)||(s.ceil!=null&&s.ceil<=500), f=ok.filter(fogged), clear=ok.filter(s=>!fogged(s));
+  let top=null;if(f.length&&clear.length){const hiFog=Math.max(...f.map(s=>s.elevFt||0)), up=clear.filter(s=>(s.elevFt||0)>hiFog+300).sort((a,b)=>a.elevFt-b.elevFt)[0];if(up)top={ft:up.elevFt,name:up.name}}
+  return {n:ok.length,fogged:f.length,top,text:!f.length?"No nearby station reports fog right now.":`${f.length} of ${ok.length} nearby stations report fog or a ceiling at 500 ft or lower.`+(top?` ${top.name}, up at ${top.ft.toLocaleString()} ft, is clear, so the fog top is below that.`:"")}}
+// STAR live loop sector for the pin (5 minute imagery, a picture rather than a map).
+function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42?"pnw":"psw"):(lat>=41?"nr":"sr")};
+  return {sat:"G19",sec:lon<-97?(lat>=40?"np":"sp"):lon<-87?(lat>=37?"umv":"smv"):lat>=40?(lon<-78?"cgl":"ne"):"se"}}
+if(typeof module!=="undefined")module.exports={bpg,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
