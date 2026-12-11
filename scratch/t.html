@@ -1,4 +1,2 @@
-<!doctype html><body><pre id=o></pre><script>
-fetch("https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer?service=WMS&request=GetCapabilities&version=1.1.1").then(r=>r.text()).then(t=>{const d=new DOMParser().parseFromString(t,"text/xml");
-document.getElementById('o').textContent=[...d.querySelectorAll("Layer>Name")].map(n=>n.textContent+" | "+(n.parentNode.querySelector("Title")||{}).textContent).join("\n")}).catch(e=>document.getElementById('o').textContent='ERR '+e)
-</script>
+<!doctype html><body style="background:#123;margin:0">
+<img style="border:2px solid yellow" src="https://tigerweb.geo.census.gov/arcgis/services/TIGERweb/tigerWMS_Current/MapServer/WMSServer?service=WMS&version=1.1.1&request=GetMap&layers=States,Counties,Incorporated%20Places%20Labels,Counties%20Labels&styles=&srs=EPSG:3857&bbox=-13580977,4696291,-13424434,4852834&width=450&height=450&format=image/png&transparent=true">
