@@ -6,6 +6,9 @@
 const SB="https://szobyjtyvqobfnbnfzpu.supabase.co", SBKEY="sb_publishable_Wv4f1Q0DFJm2GdaAllIDxQ_A7SlURVa", AKEY="cabhunt1_auth";
 let AUTH=null, PROF=null, POOLC={}, MAPZ=null, ZLAYER=null;
 try{AUTH=JSON.parse(localStorage.getItem(AKEY)||"null")}catch(e){}
+let LINKUSER=null; // signed in from an emailed link: read the session from the page address, then look up who it is
+if(typeof AUTH_HASH==="string"&&AUTH_HASH){const q=new URLSearchParams(AUTH_HASH);
+  if(q.get("access_token")&&q.get("refresh_token")){AUTH={at:q.get("access_token"),rt:q.get("refresh_token"),exp:Date.now()+(+q.get("expires_in")||3600)*1000,uid:null,email:null};LINKUSER=true}}
 const saveAuth=a=>{AUTH=a;try{a?localStorage.setItem(AKEY,JSON.stringify(a)):localStorage.removeItem(AKEY)}catch(e){}};
 const member=()=>!!(PROF&&PROF.is_subscriber);
 const isoDay=(d,n)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);return x.toLocaleDateString("en-CA")};
@@ -60,7 +63,7 @@ $("acDel").onclick=async()=>{const b=$("acDel"), m=$("acMsg");
 $("acSend").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){m.textContent="Enter your email address.";return}
   m.textContent="Sending...";
-  try{await authCall("otp",{email,create_user:true});$("acCodeRow").hidden=false;$("acCode").focus();m.textContent=`Code sent to ${email}. It can take a minute. Check spam too.`}
+  try{await authCall("otp",{email,create_user:true});$("acCodeRow").hidden=false;$("acCode").focus();m.textContent=`Sent to ${email}. Tap the link in the email, or type the code if it has one. It can take a minute. Check spam too.`}
   catch(e){m.textContent="Could not send the code: "+e.message}};
 $("acGo").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(), code=$("acCode").value.replace(/\D/g,"");
   if(code.length<6){m.textContent="Enter the code from the email.";return}
@@ -159,6 +162,10 @@ async function loadFeed(zones,today){const box=$("feed"); box.textContent="";
     api("/storage/v1/object/sign/hunt-photos/"+r.photo_path,{method:"POST",body:{expiresIn:3600}}).then(j=>{if(j&&j.signedURL)img.src=SB+"/storage/v1"+j.signedURL}).catch(()=>{})}}
 
 // ---------- boot ----------
-(async()=>{if(!AUTH){renderAccount();return}
+(async()=>{
+  if(LINKUSER){try{const r=await fetch(SB+"/auth/v1/user",{headers:{apikey:SBKEY,Authorization:"Bearer "+AUTH.at}}),u=await r.json();
+      if(!r.ok||!u.id)throw new Error("link");saveAuth(Object.assign(AUTH,{uid:u.id,email:u.email}));show("birds")}
+    catch(e){AUTH=null;saveAuth(null);$("acMsg").textContent="That sign-in link did not work or has expired. Ask for a new one."}}
+  if(!AUTH){renderAccount();return}
   await loadProfile(); renderAccount(); await syncSpots();
   if(member()&&spot()){POOLC={};run()}})();

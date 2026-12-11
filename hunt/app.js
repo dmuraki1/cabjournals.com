@@ -3,6 +3,10 @@
 const $=id=>document.getElementById(id);
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 const KEY="cabhunt1";
+// A sign-in link from the member email lands here with the session in the page address. Take it before the spot
+// address replaces it; members.js finishes the sign-in.
+const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
+if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
 const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},last:{},cams:{}});
 let S=blank();
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
