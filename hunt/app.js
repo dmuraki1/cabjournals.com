@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
 const KEY="cabhunt1";
-const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},last:{}});
+const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},last:{},cams:{}});
 let S=blank();
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -86,7 +86,7 @@ const arrow=deg=>{ // points the way the wind is blowing toward
   p.setAttribute("transform",`rotate(${Math.round(deg||0)} 8 8)`);s.appendChild(p);return s};
 function render(){
   const sp=spot(); $("spotName").textContent=sp?sp.name:"Pick a spot";
-  $("welcome").hidden=!!sp;
+  $("welcome").hidden=!!sp; $("fogP").hidden=!sp;
   const has=!!(RES&&sp&&RES.spotId===sp.id);
   for(const id of ["dayP","nowP","repP"])$(id).hidden=!has;
   const box=$("days"); box.textContent=""; $("src").textContent="";
@@ -131,10 +131,94 @@ $("repSave").onclick=()=>{const sp=spot();if(!sp)return;const lvl=$("repLvl").va
   if(lvl)S.reports[sp.id]={lvl,d};else delete S.reports[sp.id]; persist();
   $("repMsg").textContent=lvl?"Saved. Rescoring...":"Report cleared. Rescoring..."; run().then(()=>{$("repMsg").textContent=lvl?"Report saved and scores updated.":"Report cleared."})};
 
+// ---------- fog right now: GOES GeoColor map, nearby stations, road cameras ----------
+const GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/";
+const gibsUrl=(sat,time)=>`${GIBS}GOES-${sat}_ABI_GeoColor/default/${time}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`;
+let FOG={spot:null,at:0,map:null,dot:null,layers:{},times:[],timer:null,sat:"West",busy:false};
+function tileXY(lat,lon,z){const n=2**z, x=Math.floor((lon+180)/360*n), r=lat*Math.PI/180, y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n);return {x,y}}
+function probe(url,ms){return new Promise(res=>{const im=new Image(), t=setTimeout(()=>{im.src="";res(false)},ms);im.onload=()=>{clearTimeout(t);res(true)};im.onerror=()=>{clearTimeout(t);res(false)};im.src=url})}
+async function latestFrame(sat,lat,lon){ // ask for the last two hours of frames at once and keep the newest that exists
+  const {x,y}=tileXY(lat,lon,5), cand=gibsTimes(Date.now(),13);
+  const ok=await Promise.all(cand.map(t=>probe(gibsUrl(sat,t).replace("{z}/{y}/{x}",`5/${y}/${x}`),12000)));
+  const i=ok.indexOf(true);return i<0?null:cand[i]}
+const fogClock=iso=>{const d=new Date(iso), ago=Math.round((Date.now()-d)/6e4);
+  return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",timeZone:(RES&&RES.tz)||undefined})+` (${ago<90?ago+" min":Math.round(ago/60)+" hr"} ago)`};
+function fogLayer(t){if(!FOG.layers[t])FOG.layers[t]=L.tileLayer(gibsUrl(FOG.sat,t),{maxNativeZoom:7,maxZoom:11,minZoom:4,opacity:0,
+  attribution:`Satellite: NOAA GOES-${FOG.sat} GeoColor (CIRA), NASA GIBS. Labels: OpenStreetMap contributors, Natural Earth`}).addTo(FOG.map);return FOG.layers[t]}
+function fogShow(t){for(const k in FOG.layers)FOG.layers[k].setOpacity(k===t?1:0);$("fogTime").textContent=`GOES-${FOG.sat} picture from ${fogClock(t)}.`}
+function fogStop(){if(FOG.timer){clearInterval(FOG.timer);FOG.timer=null}$("fogPlay").textContent="Play last 2 hours";$("fogPlay").setAttribute("aria-pressed","false");if(FOG.times.length)fogShow(FOG.times[FOG.times.length-1])}
+$("fogPlay").onclick=()=>{if(!FOG.map||!FOG.times.length)return; if(FOG.timer){fogStop();return}
+  FOG.times.forEach(fogLayer); let i=0; $("fogPlay").textContent="Stop"; $("fogPlay").setAttribute("aria-pressed","true");
+  const step=()=>{fogShow(FOG.times[i%FOG.times.length]);i++;if(i>=FOG.times.length*3)fogStop()}; step(); FOG.timer=setInterval(step,700)};
+function fogMapInit(sp){
+  if(!window.L){$("fogTime").textContent="The map did not load. Check your signal.";return false}
+  if(!FOG.map){FOG.map=L.map("fogMap",{zoomControl:true,attributionControl:true,scrollWheelZoom:false,minZoom:4,maxZoom:11});
+    L.tileLayer(GIBS+"Reference_Features_15m/default/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png",{maxNativeZoom:13,maxZoom:11,pane:"overlayPane",zIndex:500}).addTo(FOG.map);
+    L.tileLayer(GIBS+"Reference_Labels_15m/default/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png",{maxNativeZoom:13,maxZoom:11,pane:"overlayPane",zIndex:600}).addTo(FOG.map)}
+  for(const k in FOG.layers)FOG.map.removeLayer(FOG.layers[k]); FOG.layers={}; FOG.times=[];
+  FOG.map.setView([sp.lat,sp.lon],8);
+  if(FOG.dot)FOG.dot.setLatLng([sp.lat,sp.lon]);else FOG.dot=L.marker([sp.lat,sp.lon],{interactive:false,icon:L.divIcon({className:"",html:'<div class="pin"></div>',iconSize:[22,22],iconAnchor:[11,11]})}).addTo(FOG.map);
+  setTimeout(()=>FOG.map.invalidateSize(),50); return true}
+async function fogStations(lat,lon,tz){
+  const p=(await getJSON(`https://api.weather.gov/points/${lat},${lon}`)).properties;
+  const st=((await getJSON(p.observationStations)).features||[]).slice(0,6);
+  const rows=await Promise.all(st.map(async f=>{try{const o=(await getJSON(`https://api.weather.gov/stations/${f.properties.stationIdentifier}/observations/latest`)).properties;
+    const [slon,slat]=f.geometry.coordinates, age=(Date.now()-new Date(o.timestamp))/36e5; if(age>3)return null; // skip stale readings
+    return {id:f.properties.stationIdentifier,name:f.properties.name.replace(/,.*$/,"").replace(/\b(Airport|Municipal|Regional|County)\b/g,"").replace(/\s+/g," ").trim(),
+      elevFt:f.properties.elevation&&f.properties.elevation.value!=null?Math.round(f.properties.elevation.value*3.281):null,
+      mi:milesBetween(+lat,+lon,slat,slon),at:o.timestamp,visMi:o.visibility&&o.visibility.value!=null?o.visibility.value/1609:null,
+      ceil:ceilingFt(o.cloudLayers),tempF:o.temperature&&o.temperature.value!=null?Math.round(o.temperature.value*9/5+32):null,text:o.textDescription||""}}catch(e){return null}}));
+  return rows.filter(Boolean)}
+function fogTable(rows){const t=$("fogObs"); t.textContent="";
+  if(!rows.length){$("fogSum").textContent="No nearby Weather Service station has reported in the last 3 hours.";return}
+  const r=fogRead(rows); $("fogSum").textContent=r?r.text:"";
+  const hd=el("tr");["Station","Miles","Elev.","Visibility","Ceiling","Temp"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
+  for(const s of rows){const tr=el("tr");
+    [s.name,Math.round(s.mi),s.elevFt!=null?s.elevFt.toLocaleString()+" ft":"",s.visMi==null?"":s.visMi>=9.5?"10+ mi":(s.visMi<1?s.visMi.toFixed(2):s.visMi.toFixed(1))+" mi",
+     s.ceil==null?"none":s.ceil.toLocaleString()+" ft",s.tempF!=null?s.tempF+"°F":""].forEach(v=>tr.appendChild(el("td",null,v)));
+    tr.title=`${s.id}: ${s.text}, ${fmtTime(s.at,RES&&RES.tz)}`; t.appendChild(tr)}}
+// Caltrans cameras (California only). The nearest few are found once per spot and kept on the phone for a week.
+const inCA=(lat,lon)=>lat>32.4&&lat<42.1&&lon>-124.6&&lon<-114;
+async function fogCams(sp){
+  S.cams=S.cams||{}; const c=S.cams[sp.id];
+  if(c&&c.lat===sp.lat&&c.lon===sp.lon&&Date.now()-c.at<7*864e5)return c.list;
+  const all=[]; await Promise.all(Array.from({length:12},(_,i)=>i+1).map(async d=>{const dd=String(d).padStart(2,"0");
+    try{const j=await getJSON(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${dd}.json`,20000);
+      for(const r of j.data||[]){const x=r.cctv;if(!x||x.inService!=="true")continue;const u=x.imageData&&x.imageData.static&&x.imageData.static.currentImageURL;
+        if(!u||!/^https?:/.test(u))continue;all.push({lat:+x.location.latitude,lon:+x.location.longitude,name:x.location.locationName,url:u.replace(/^http:/,"https:")})}}catch(e){}}));
+  if(!all.length)throw new Error("no camera list");
+  const list=nearest(all,sp.lat,sp.lon,3,30); S.cams[sp.id]={lat:sp.lat,lon:sp.lon,at:Date.now(),list}; persist(); return list}
+function fogCamsShow(list,err){const box=$("cams"); box.textContent=""; $("camsBox").hidden=false;
+  if(err){$("camCap").textContent="Caltrans cameras did not load. Try QuickMap below.";return}
+  if(!list.length){$("camCap").textContent="No Caltrans camera within 30 miles of your spot.";return}
+  for(const c of list){const f=el("figure"), im=el("img"), a=el("a",null,"open");im.alt="Caltrans camera "+c.name;im.loading="lazy";im.src=c.url+"?t="+Math.floor(Date.now()/6e4);
+    im.onerror=()=>{f.hidden=true}; a.href=c.url; a.target="_blank"; a.rel="noopener";
+    const cap=el("figcaption",null,`${c.name}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
+  $("camCap").textContent="Caltrans highway cameras, refreshed every few minutes. Dark before first light."}
+async function fogRun(force){
+  const sp=spot(); if(!sp||FOG.busy)return; const same=FOG.spot===sp.id+":"+sp.lat+","+sp.lon;
+  if(same&&!force&&Date.now()-FOG.at<8*6e4)return;
+  FOG.busy=true; FOG.spot=sp.id+":"+sp.lat+","+sp.lon; FOG.at=Date.now(); fogStop();
+  const lat=sp.lat.toFixed(4), lon=sp.lon.toFixed(4), ss=starSector(sp.lat,sp.lon);
+  $("fogLinks").innerHTML=""; const lk=(t,u)=>{const a=el("a",null,t);a.href=u;a.target="_blank";a.rel="noopener";$("fogLinks").appendChild(a)};
+  lk("Live loop, 5 min behind (NOAA)",`https://www.star.nesdis.noaa.gov/goes/sector_band.php?sat=${ss.sat}&sector=${ss.sec}&band=GEOCOLOR&length=24`);
+  lk("Ceiling and visibility map","https://aviationweather.gov/gfa/#ceil");
+  if(inCA(sp.lat,sp.lon))lk("Caltrans QuickMap","https://quickmap.dot.ca.gov/");
+  try{
+    if(!same||!FOG.map){FOG.sat=goesSat(sp.lon); if(!fogMapInit(sp))return}
+    $("fogTime").textContent="Finding the newest satellite picture..."; $("fogPlay").disabled=true;
+    const jobs=[latestFrame(FOG.sat,sp.lat,sp.lon).then(t=>{if(!t){$("fogTime").textContent="The satellite picture did not load. Check your signal and reopen the app.";return}
+        FOG.times=loopTimes(t,12); fogLayer(t); fogShow(t); $("fogPlay").disabled=false}),
+      fogStations(lat,lon).then(fogTable).catch(()=>{$("fogSum").textContent="Weather Service stations did not answer."})];
+    if(inCA(sp.lat,sp.lon))jobs.push(fogCams(sp).then(l=>fogCamsShow(l)).catch(()=>fogCamsShow([],true)));else $("camsBox").hidden=true;
+    await Promise.allSettled(jobs);
+  }finally{FOG.busy=false}
+}
+
 // ---------- tabs ----------
 function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
-  window.scrollTo(0,0); if(v==="spots")initMap(); if(v==="log")renderLog()}
+  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog()}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
 $("spotBtn").onclick=()=>show("spots"); $("startBtn").onclick=()=>show("spots");
 
@@ -175,7 +259,7 @@ function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hi
     const use=el("button","btn ghost","Show"); use.type="button"; use.onclick=()=>{S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
     const del=el("button","btn danger","Remove"); del.type="button";
     del.onclick=()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again to remove";return}
-      S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","last"])delete S[k][s.id];
+      S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","last","cams"])if(S[k])delete S[k][s.id];
       if(S.active===s.id){S.active=S.spots[0]?S.spots[0].id:null;RES=S.active?S.last[S.active]||null:null}
       persist();renderSpots();render();if(S.active)run()};
     acts.append(use,del); li.append(nm,acts); ul.appendChild(li)}}
@@ -216,7 +300,7 @@ if(window.caches)caches.keys().then(ks=>{const v=ks.find(k=>/^cabhunt-v/.test(k)
 // ---------- boot ----------
 if(spot()&&S.last[S.active])RES=S.last[S.active];
 render();
-if(spot())run();
+if(spot()){run();fogRun()}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)return; if(STALE){location.reload();return}
-  if(SWREG)SWREG.update().catch(()=>{});
+  if(SWREG)SWREG.update().catch(()=>{}); if(spot()&&!$("v-forecast").hidden)fogRun();
   if(spot()&&(!RES||Date.now()-RES.at>30*60000))run()});

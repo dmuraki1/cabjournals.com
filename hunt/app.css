@@ -80,6 +80,13 @@ input,select{font:400 1rem var(--body);letter-spacing:0;text-transform:none;min-
 .now .meta{flex:1 1 100%;font-size:.86rem;color:var(--ink-soft)}
 .src{padding:0 2px}
 
+.fogmap{height:min(62vw,340px);border-radius:8px;border:1px solid var(--line);margin:4px 0 0;background:#0b0f0d;z-index:0}
+.fogctl{margin:8px 0}
+.fogobs td:last-child{min-width:0}
+.cams{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:10px}
+.cams figure{margin:0}.cams img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;background:var(--paper-2)}
+.cams figcaption{font-size:.8rem;color:var(--ink-soft);margin-top:3px}
+.links a{color:var(--moss);font-weight:700;margin-right:14px;display:inline-block}
 .map{height:min(58vh,420px);border-radius:8px;border:1px solid var(--line);margin:10px 0;background:var(--paper-2);z-index:0}
 .pin{width:22px;height:22px;border-radius:50%;background:#E5432F;border:3px solid #fff;box-shadow:0 0 0 2px #1B2A1F}
 .list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:8px}
