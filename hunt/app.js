@@ -96,7 +96,7 @@ function render(){
     const b=el("button","day"); b.type="button"; b.setAttribute("aria-pressed",i===SEL);
     const dd=new Date(r.date+"T12:00"), g=grade(r.score);
     b.append(el("span","d",i===0&&r.date===todayIn(RES.tz)?"Today":dd.toLocaleDateString([], {weekday:"short",month:"numeric",day:"numeric"})),
-      el("span","sc",r.score),el("span","rg",r.weatherOnly?"weather only, no bird report":r.low!=null?`could run ${r.low} to ${r.high}`:`about ${(r.score/100*k.k).toFixed(1)} birds a gun`),
+      el("span","sc",bpg(r.score,k.k).toFixed(1)),el("span","rg",r.weatherOnly?"birds a gun, weather only":r.low!=null?`birds a gun, could run ${bpg(r.low,k.k).toFixed(1)} to ${bpg(r.high,k.k).toFixed(1)}`:"birds a gun"),
       el("span","pill "+g[1],g[0].split(".")[0]),
       el("span","w",`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`),
       el("span","fg",r.fog?`Fog risk ${r.fog}`:""));
@@ -104,7 +104,7 @@ function render(){
   });
   const r=RES.days[SEL]||RES.days[0], dd=new Date(r.date+"T12:00");
   $("dayH").textContent=dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+": "+grade(r.score)[0];
-  $("daySum").textContent=`Score ${r.score} of 100 for 6 AM to noon. ${r.note||""}`.trim();
+  $("daySum").textContent=`About ${bpg(r.score,k.k).toFixed(1)} birds a gun, 6 AM to noon. ${r.note||""}`.trim();
   const hb=$("hours"); hb.textContent="";
   const top=Math.max(15,...r.hours.map(h=>Math.max(h.w||0,h.g||0)));
   for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":""));
@@ -118,7 +118,7 @@ function render(){
     row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*WEIGHTS[key])} of ${WEIGHTS[key]}`:"no data"),bar,
       el("p","why",f?f.why:key==="local"?"No report yet. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
     fb.appendChild(row)}
-  $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${WEATHER_ONLY_CAP}. Add what you are seeing below to unlock the top of the scale.`;
+  $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${bpg(WEATHER_ONLY_CAP,k.k).toFixed(1)} birds a gun here. Add what you are seeing below to unlock the top of the scale.`;
   const nb=$("now"); nb.textContent="";
   if(RES.obs){const o=RES.obs;
     nb.append(el("span","big",`${Math.round(o.wind)} mph`),el("span",null,`from the ${o.dir!=null?compass(o.dir):"?"}${o.gust?`, gusts ${Math.round(o.gust)}`:""}`),
@@ -185,17 +185,17 @@ function renderLog(){const sp=spot(), t=$("lgTable"); t.textContent="";
   if(!$("lgDate").value)$("lgDate").value=todayIn(RES&&RES.tz);
   if(!sp){$("lgSum").textContent="Pick a spot first. Each spot keeps its own log.";return}
   const l=(S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)), k=bpgFactor(l);
-  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A perfect 100 morning here is worth about ${k.k.toFixed(1)} birds a gun${k.n<3?", still mostly the starting estimate":""}.`:`No hunts logged at ${sp.name} yet.`;
+  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A top-end morning here is worth about ${k.k.toFixed(1)} birds a gun${k.n<3?", still mostly the starting estimate":""}.`:`No hunts logged at ${sp.name} yet.`;
   if(!l.length)return;
-  const hd=el("tr");["Date","Score","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
-  for(const e of l){const tr=el("tr");[e.date.slice(5).replace("-","/"),e.score||"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
+  const hd=el("tr");["Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
+  for(const e of l){const tr=el("tr");[e.date.slice(5).replace("-","/"),e.score?bpg(e.score,k.k).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
 $("lgAdd").onclick=()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
   const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
   if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
-  const score=+$("lgScore").value||(S.scores[sp.id]||{})[date]||0;
+  const score=(S.scores[sp.id]||{})[date]||0; // the forecast on file for that morning tunes birds per gun
   const l=(S.log[sp.id]||[]).filter(x=>x.date!==date); l.push({date,guns,birds,score,notes:$("lgNotes").value.trim()}); S.log[sp.id]=l; persist();
-  m.textContent=score?"Saved.":"Saved. No forecast score on file for that date, so it will not tune the estimate.";
-  $("lgBirds").value="";$("lgNotes").value="";$("lgScore").value="";renderLog();render()};
+  m.textContent=score?"Saved.":"Saved. No forecast on file for that date, so it will not tune the birds per gun estimate.";
+  $("lgBirds").value="";$("lgNotes").value="";renderLog();render()};
 
 // ---------- install ----------
 let deferred=null;
