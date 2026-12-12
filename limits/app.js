@@ -199,7 +199,7 @@ async function fogRun(force){
 // ---------- tabs ----------
 function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
-  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
+  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="map"&&typeof wxRun==="function")wxRun(); else if(typeof wxStop==="function"&&typeof WX!=="undefined"&&WX.timer)wxStop(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
 $("spotBtn").onclick=()=>show("spots"); $("startBtn").onclick=()=>show("spots");
 
