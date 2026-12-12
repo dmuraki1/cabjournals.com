@@ -18,7 +18,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--body)
 .top{position:sticky;top:0;z-index:1000;background:var(--band);color:var(--band-ink);padding-top:env(safe-area-inset-top,0px);border-bottom:3px solid var(--orange)}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:8px}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
-.brand img{display:block;height:40px;width:auto;flex:none}
+.brand img{display:block;height:44px;width:auto;flex:none}
 .brand span{font:500 .78rem/1.15 var(--cond);letter-spacing:.16em;text-transform:uppercase;opacity:.85}
 .spotbtn{display:flex;align-items:center;gap:6px;min-width:0;max-width:55%;font:700 .95rem var(--body);color:var(--band-ink);background:transparent;border:1px solid rgba(239,232,216,.4);border-radius:6px;padding:8px 10px;cursor:pointer}
 .spotbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -1,7 +1,7 @@
 // CAB Limits hunt forecast, background check. The phone runs this every few hours with the app closed (iOS and
 // Android decide exactly when). It pulls the forecast for each saved spot and sets a "good morning tomorrow" alert
 // for 7:30 PM the evening before. Spots live only on this phone (CapacitorKV); nothing here goes to our servers.
-// Built into www/runners/hunt.js with intl-shim.js, ../../hunt/core.js and ../../hunt/feeds.js ahead of it.
+// Built into www/runners/hunt.js with intl-shim.js, ../../limits/core.js and ../../limits/feeds.js ahead of it.
 var KV_SPOTS="spots", KV_SET="alertSettings", KV_SCHED="alertSched";
 function kvGet(k,d){try{var v=CapacitorKV.get(k), s=v&&typeof v==="object"?v.value:v;return s?JSON.parse(s):d}catch(e){return d}}
 function kvSet(k,v){CapacitorKV.set(k,JSON.stringify(v))}

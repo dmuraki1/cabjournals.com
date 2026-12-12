@@ -2,7 +2,7 @@
   "name": "cab-limits-hunt-app",
   "private": true,
   "version": "1.0.0",
-  "description": "Native iOS and Android shell for the CAB Limits Hunt Forecast. The app itself is ../hunt; this folder only packages it.",
+  "description": "Native iOS and Android shell for the CAB Limits Hunt Forecast. The app itself is ../limits; this folder only packages it.",
   "scripts": {
     "web": "node scripts/build-web.mjs",
     "sync": "node scripts/build-web.mjs && cap sync",
