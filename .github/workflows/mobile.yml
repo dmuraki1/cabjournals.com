@@ -1,10 +1,10 @@
-# Builds the CAB Limits Hunt phone apps from hunt/ (the web app) and mobile/ (the native shell).
+# Builds the CAB Limits Hunt phone apps from limits/ (the web app) and mobile/ (the native shell).
 # Runs on GitHub's machines, Mac included, so no one needs a Mac. Free for a public repo.
 # Store signing and upload steps switch on once the Apple and Google developer accounts exist.
 name: Phone apps
 on:
   push:
-    paths: ["hunt/**", "mobile/**", ".github/workflows/mobile.yml"]
+    paths: ["limits/**", "mobile/**", ".github/workflows/mobile.yml"]
   workflow_dispatch:
 concurrency: {group: "mobile-${{ github.ref }}", cancel-in-progress: true}
 defaults: {run: {working-directory: mobile}}
@@ -20,7 +20,7 @@ jobs:
       - name: Phone build tests (alerts, background check without Intl)
         run: npm test
       - name: Bird report pool tests
-        run: node ../hunt/tests/pool-test.js
+        run: node ../limits/tests/pool-test.js
   android:
     needs: test
     runs-on: ubuntu-latest

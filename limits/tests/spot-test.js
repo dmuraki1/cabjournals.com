@@ -1,5 +1,5 @@
 // Spot preferences, the birds-per-gun curve and learning from the log, on sample weather.
-// Run: node hunt/tests/spot-test.js [path to core.js] [path to an older core.js for the no-preferences regression check]
+// Run: node limits/tests/spot-test.js [path to core.js] [path to an older core.js for the no-preferences regression check]
 const R=f=>require(require("path").resolve(f)), core=process.argv[2]?R(process.argv[2]):require("../core.js"), old=process.argv[3]?R(process.argv[3]):null;
 let fail=0; const ok=(c,m)=>{console.log((c?"PASS ":"FAIL ")+m); if(!c)fail++};
 // 21 days of hourly rows. The hunt morning is day 14 (2026-12-11). opt: wind/dir/cloud for the morning, fog = share of each

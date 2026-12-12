@@ -316,7 +316,7 @@ if("serviceWorker" in navigator&&location.protocol==="https:"&&!window.Capacitor
     const typing=document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
     if(document.hidden||typing)STALE=true;else location.reload()});
 }
-if(window.caches)caches.keys().then(ks=>{const v=ks.find(k=>/^cabhunt-v/.test(k));if(v)$("appVer").textContent="App version "+v.slice(9)+"."}).catch(()=>{});
+if(window.caches)caches.keys().then(ks=>{const v=ks.find(k=>/^cablimits-v/.test(k));if(v)$("appVer").textContent="App version "+v.slice(11)+"."}).catch(()=>{});
 
 // ---------- boot ----------
 setHash();

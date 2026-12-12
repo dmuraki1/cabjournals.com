@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CAB Limits Hunt Forecast</title>
+<meta name="description" content="Drop a pin on your blind and get a duck hunt forecast for the next five mornings, with wind straight from the National Weather Service.">
+<meta name="theme-color" content="#2F3A2B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hunt Forecast">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Oswald:wght@500;600;700&family=Public+Sans:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <div class="brand"><img src="logo-mark.png" alt="CAB Limits" width="64" height="44"><span>Hunt<br>forecast</span></div>
+    <button class="spotbtn" id="spotBtn" type="button" aria-label="Change spot"><span id="spotName">Pick a spot</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Forecast -->
+  <section id="v-forecast" class="view">
+    <div id="welcome" class="panel" hidden>
+      <div class="hero"><img src="logo.png" alt="CAB Limits, cast and blast" width="720" height="555"></div>
+      <h1>Know the morning before you set the alarm.</h1>
+      <p>Drop a pin on your blind. You get a birds per gun forecast for each of the next five mornings, 6 AM to noon, built on wind, fog, the storm cycle, cold up north and the moon.</p>
+      <p>Wind comes straight from the National Weather Service forecast for that exact spot.</p>
+      <button class="btn" id="startBtn" type="button">Pick your spot</button>
+    </div>
+    <p id="status" class="status" role="status"></p>
+    <div id="days" class="days"></div>
+
+    <section id="repP" class="panel" hidden>
+      <h2>What are you seeing?</h2>
+      <p class="muted">Birds in the area are half the hunt and no forecast knows them better than you. Your report counts for six days.</p>
+      <div class="row">
+        <label class="grow" for="repLvl">Birds around your spot
+          <select id="repLvl">
+            <option value="">No report</option>
+            <option value="dead">Dead, almost no birds</option>
+            <option value="veryslow">Very few birds</option>
+            <option value="slow">Slow, a few working</option>
+            <option value="average">Average</option>
+            <option value="good">Good numbers</option>
+            <option value="hot">Loaded with birds</option>
+          </select></label>
+        <label for="repDate">Seen on<input id="repDate" type="date"></label>
+        <button class="btn" id="repSave" type="button">Save report</button>
+      </div>
+      <p id="repMsg" class="small muted"></p>
+    </section>
+
+    <section id="prefP" class="panel" hidden>
+      <details id="prefD">
+        <summary><h2>What works at this spot</h2><span id="prefState" class="small muted"></span></summary>
+        <p class="muted">Every blind is different. Tell the forecast what you think works here and it scores this spot your way. Your logged hunts then check you: if they disagree, the forecast leans toward the log and tells you. Saved on this phone only, never shared.</p>
+        <p class="lbl">Best wind direction <span class="small muted">(tap any, none = any direction)</span></p>
+        <div id="prefDirs" class="dirs" role="group" aria-label="Best wind directions"></div>
+        <div class="grid">
+          <label for="prefSpeed">Best wind speed <span class="small muted">(mph: strong 11+, medium 6-10)</span>
+            <select id="prefSpeed"><option value="strong">Strong</option><option value="medium">Medium</option><option value="light">Light</option><option value="any">Doesn't matter</option></select></label>
+          <label for="prefSky">Best sky
+            <select id="prefSky"><option value="sun">Sun with wind</option><option value="overcast">Gray, overcast</option><option value="fog">Fog</option><option value="any">Doesn't matter</option></select></label>
+          <label for="prefFront">Best timing
+            <select id="prefFront"><option value="after">After a front</option><option value="before">Storm moving in</option><option value="any">Doesn't matter</option></select></label>
+          <label for="prefGood">Birds a gun on a great day here
+            <select id="prefGood"></select></label>
+          <label for="prefLimit">Daily bag limit<input id="prefLimit" type="number" min="1" max="25" inputmode="numeric" value="7"></label>
+        </div>
+        <div class="row"><button class="btn" id="prefSave" type="button">Save for this spot</button><button class="btn ghost" id="prefReset" type="button">Back to stock rules</button></div>
+        <p id="prefMsg" class="small muted"></p>
+        <div id="prefNotes"></div>
+      </details>
+    </section>
+
+    <section id="fogP" class="panel" hidden>
+      <h2>Satellite view of your spot</h2>
+      <div id="fogMap" class="fogmap" aria-label="Satellite map of fog and cloud around your spot. The red dot is your spot."></div>
+      <div class="row fogctl">
+        <button class="btn ghost" id="fogPlay" type="button" disabled>Play last 2 hours</button>
+        <span id="fogTime" class="small muted grow">Finding the newest satellite picture...</span>
+      </div>
+      <p id="fogKey" class="small muted"><b>How to read it.</b> At night, fog and low cloud show light blue over the dark ground, and orange town lights are a fixed map for finding your way around. In daylight, fog is flat bright white filling the low ground. Taller, colder clouds look gray and lumpy. For overcast, look at what is over the red dot: white or gray covering it means cloud overhead, and ground or town lights showing through means clear sky. The red dot is your spot. These pictures run about an hour behind, so play the loop to see which way it is moving, and use the live loop link below for a picture about 10 minutes old.</p>
+      <div id="comingBox" hidden>
+        <h3>Next few hours at your spot</h3>
+        <div class="tbl"><div id="coming" class="coming"></div></div>
+        <p id="comingCap" class="small muted"></p>
+      </div>
+      <h3>Nearby stations</h3>
+      <p id="fogSum" class="small"></p>
+      <div class="tbl"><table id="fogObs" class="fogobs"></table></div>
+      <div id="camsBox" hidden>
+        <h3>Road cameras near your spot</h3>
+        <div id="cams" class="cams"></div>
+        <p id="camCap" class="small muted"></p>
+      </div>
+      <p id="fogLinks" class="small links"></p>
+    </section>
+
+    <section id="nowP" class="panel" hidden>
+      <h2>Wind right now</h2>
+      <div id="now" class="now"></div>
+    </section>
+
+    <section id="dayP" class="panel" hidden>
+      <h2 id="dayH"></h2>
+      <p id="daySum" class="muted"></p>
+      <h3>Wind by the hour</h3>
+      <div id="hours" class="hours"></div>
+      <p id="hoursCap" class="small muted"></p>
+      <h3>Why this forecast</h3>
+      <div id="factors"></div>
+      <p id="cover" class="small muted"></p>
+    </section>
+
+    <p id="src" class="small muted src"></p>
+  </section>
+
+  <!-- Spots -->
+  <section id="v-spots" class="view" hidden>
+    <div class="panel">
+      <h2>Your spot</h2>
+      <p class="muted">Tap the map to drop the pin on your blind. Zoom in close. The forecast is for the 1.5 mile square the pin lands in.</p>
+      <div class="row">
+        <button class="btn ghost" id="locBtn" type="button">Use my location</button>
+        <button class="btn ghost" id="layerBtn" type="button">Street map</button>
+      </div>
+      <div id="map" class="map" aria-label="Map. Tap to place your blind."></div>
+      <p id="pinTxt" class="small muted">No pin yet.</p>
+      <div class="row">
+        <label class="grow" for="spotInput">Name this spot<input id="spotInput" type="text" maxlength="40" placeholder="North blind" autocomplete="off"></label>
+        <button class="btn" id="spotSave" type="button">Save spot</button>
+      </div>
+      <p id="spotMsg" class="small muted"></p>
+    </div>
+    <div class="panel" id="savedP" hidden>
+      <h2>Saved spots</h2>
+      <ul id="spotList" class="list"></ul>
+      <p class="small muted">Spots stay on this phone. Nobody else sees where you hunt.</p>
+    </div>
+  </section>
+
+  <!-- Log -->
+  <section id="v-log" class="view" hidden>
+    <div class="panel">
+      <h2 id="lgH">Hunt log</h2>
+      <p class="muted">Log what you shot. The forecast learns your spot: after a few hunts the birds per gun estimate is tuned to your results.</p>
+      <div class="grid">
+        <label for="lgDate">Date<input id="lgDate" type="date"></label>
+        <label for="lgGuns">Guns<input id="lgGuns" type="number" min="1" max="20" inputmode="numeric" value="1"></label>
+        <label for="lgBirds">Ducks bagged<input id="lgBirds" type="number" min="0" max="200" inputmode="numeric"></label>
+      </div>
+      <label for="lgNotes">Notes<input id="lgNotes" type="text" maxlength="140" placeholder="Wind, fog, how birds worked"></label>
+      <div id="lgShareBox" hidden>
+        <label class="chk"><input id="lgShare" type="checkbox" checked> Share with members</label>
+        <label class="chk"><input id="lgAnon" type="checkbox"> Post anonymously</label>
+        <label for="lgPhoto">Photo (optional)<input id="lgPhoto" type="file" accept="image/*"></label>
+        <p id="lgShareNote" class="small muted"></p>
+        <p class="small muted">The photo's hidden GPS tag is stripped before upload, but backgrounds can give away a spot. Crop out landmarks.</p>
+      </div>
+      <div class="row"><button class="btn" id="lgAdd" type="button">Add hunt</button><button class="btn ghost" id="lgCancel" type="button" hidden>Cancel</button><button class="btn danger" id="lgDel" type="button" hidden>Delete hunt</button><span id="lgMsg" class="small muted"></span></div>
+    </div>
+    <div class="panel">
+      <p id="lgSum" class="muted"></p>
+      <div class="tbl"><table id="lgTable"></table></div>
+    </div>
+  </section>
+
+  <!-- Birds: members -->
+  <section id="v-birds" class="view" hidden>
+    <div class="panel" id="memP" hidden>
+      <h2>Birds near you</h2>
+      <p id="memMsg" class="small muted"></p>
+      <div id="zoneMap" class="map zmap" aria-label="Map of member reports by zone. The dashed box is your zone."></div>
+      <ul id="memList" class="list zlist"></ul>
+      <p class="small muted">Members see zones about 10 miles across, never pins. Log a hunt and tick Share to add yours.</p>
+    </div>
+    <div class="panel" id="feedP" hidden>
+      <h2>Member photos</h2>
+      <div id="feed" class="feed"></div>
+    </div>
+    <div class="panel">
+      <h2>Your account</h2>
+      <div id="acOut">
+        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password.</p>
+        <label for="acEmail">Email<input id="acEmail" type="email" autocomplete="email" inputmode="email"></label>
+        <div class="row"><button class="btn" id="acSend" type="button">Email me a code</button></div>
+        <div id="acCodeRow" class="row" hidden>
+          <label class="grow" for="acCode">Code<input id="acCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+          <button class="btn" id="acGo" type="button">Sign in</button>
+        </div>
+      </div>
+      <div id="acIn" hidden>
+        <p id="acWho"></p>
+        <p id="acStatus" class="muted"></p>
+        <div class="row">
+          <label class="grow" for="acName">Name on your posts<input id="acName" type="text" maxlength="40" placeholder="Shown unless you post anonymously"></label>
+          <button class="btn ghost" id="acSaveName" type="button">Save</button>
+        </div>
+        <p id="acNameMsg" class="small muted"></p>
+        <label class="chk"><input id="acPhone" type="checkbox"> Keep my spots on this phone only</label>
+        <p id="acPhoneMsg" class="small muted">Off: your spots are saved to your account, private to you, so they come back on any phone you sign in on. Nobody else can see them and they are never used in member reports.</p>
+        <h3>Your shared hunts</h3>
+        <ul id="acHunts" class="list"></ul>
+        <div class="row">
+          <button class="btn ghost" id="acOutBtn" type="button">Sign out</button>
+          <button class="btn danger" id="acDel" type="button">Delete my account</button>
+        </div>
+      </div>
+      <p id="acMsg" class="small muted"></p>
+      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
+    </div>
+  </section>
+
+  <!-- How -->
+  <section id="v-how" class="view" hidden>
+    <div class="panel prose">
+      <h2>How the forecast works</h2>
+      <p>Each morning, 6 AM to noon, is forecast in birds per gun. Behind it the factors below add up to a rating, and the rating sets what share of your spot's great-morning number you can expect: slow mornings near zero, fair ones about a third, a top weather morning about 90%. The great-morning number starts at 5 (set your own under What works at this spot) and is tuned to your spot as you log hunts. It never goes above your bag limit. Under What works at this spot you can also tell the app which wind, sky and front timing work at your blind; scoring for that spot then uses your settings instead of the stock rules below, and your log checks them: when your logged hunts disagree, the number leans toward the log and the panel tells you. Missing pieces are left out and the rest is rescaled.</p>
+      <dl>
+        <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the forecast is weather only: it assumes average birds and tops out at three quarters of your best-morning number (3.0 birds a gun at the starting estimate), so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
+        <dt>Member reports</dt><dd>Signed-in members who share a hunt add to the Birds around factor for everyone near them. The app uses the median birds per gun from your zone (about 10 miles across) and the zones next door over the last six days, newer reports counting more. Your own report always wins. With fewer than three members reporting in your zone, the morning still can't grade above Good. Members see only zones, never pins.</dd>
+        <dt>Wind <span>20</span></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
+        <dt>Storm cycle <span>11</span></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
+        <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day under one bird a gun. Fog is scored hour by hour: patchy fog that a north wind lifts by mid-morning into sun counts as an ideal morning, fog over most of the morning holds it to 1.6, calm overcast to 1.8, and patchy fog with no wind behind it to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
+        <dt>Moon <span>5</span></dt><dd>A full moon lets birds feed all night and fly late.</dd>
+        <dt>Front <span>4</span></dt><dd>Pressure change and temperature drop against the day before.</dd>
+      </dl>
+      <h2>Where the numbers come from</h2>
+      <p><b>Wind, gusts, direction, sky and fog:</b> the National Weather Service forecast grid for your pin, read directly from api.weather.gov. This is the local forecaster's own hourly forecast, built on NOAA's HRRR and blended models.</p>
+      <p><b>Wind right now:</b> the nearest Weather Service observing station.</p>
+      <p><b>Fog right now:</b> the GeoColor picture from NOAA's GOES-West or GOES-East weather satellite, served as a map by NASA GIBS. It updates every 10 minutes and runs about an hour behind; the live loop link goes to NOAA's own page, about 10 minutes behind. The station table is the latest Weather Service reading from the stations nearest your pin. Road cameras come from Caltrans and show only for spots in California. Town names show faintly through from the OpenStreetMap street map underneath.</p>
+      <p><b>Pressure and the last two weeks of rain:</b> Open-Meteo's archive of NOAA model data. It also fills in when the Weather Service is unreachable, and the app says so when that happens.</p>
+      <p>Works anywhere the National Weather Service forecasts: the 50 states.</p>
+      <h2>Put it on your phone</h2>
+      <p id="installTxt"><b>iPhone:</b> open this page in Safari, tap Share, then Add to Home Screen. <b>Android:</b> open it in Chrome, tap the menu, then Install app.</p>
+      <button class="btn" id="installBtn" type="button" hidden>Install the app</button>
+      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
+      <p class="small muted">A forecast is a forecast. Check your regulations, shoot times and road conditions before you go.</p>
+      <p class="small muted" id="appVer"></p>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <div class="wrap tabrow">
+    <button type="button" data-v="forecast" aria-current="page">Forecast</button>
+    <button type="button" data-v="spots">Spot</button>
+    <button type="button" data-v="log">Log</button>
+    <button type="button" data-v="birds">Birds</button>
+    <button type="button" data-v="how">How</button>
+  </div>
+</nav>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="core.js"></script>
+<script src="feeds.js"></script>
+<script src="app.js"></script>
+<script src="members.js"></script>
+</body>
+</html>
