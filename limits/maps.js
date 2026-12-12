@@ -14,8 +14,8 @@ const WX_KEYS={
   radar:[["Light","#04e9e7"],["","#019ff4"],["Moderate","#02fd02"],["","#01c501"],["Heavy","#fdf802"],["","#fd9500"],["Severe","#fd0000"]]};
 WX_KEYS.gust=WX_KEYS.wind;
 const WX_MODES={
-  wind:{layer:"windspd",barbs:true,unit:"mph",note:"Wind speed in color, with wind barbs: the stick points to where the wind is coming from, and each full feather is 10 knots (about 12 mph). This is the Weather Service's hourly forecast, the same one your score is built on."},
-  gust:{layer:"windgust",barbs:true,unit:"mph",note:"Forecast peak gusts in color, with the steady-wind barbs on top. Weather Service hourly forecast."},
+  wind:{layer:"windspd",unit:"mph",note:"Arrows point the way the wind is blowing, and the number on each is the speed in mph. The orange arrow is your spot. Color is wind speed across the area. All of it is the Weather Service's hourly forecast, the same one your score is built on."},
+  gust:{layer:"windgust",unit:"mph",note:"Color is the forecast peak gust. Arrows point the way the wind is blowing, with the steady wind speed in mph on each. The orange arrow is your spot. Weather Service hourly forecast."},
   radar:{unit:"",note:"Live NOAA radar, last 2 hours. Radar only shows what has already fallen. For what is coming, tap Rain."},
   rain:{layer:"qpf",unit:"in. per 6 hrs",note:"Weather Service rain forecast: how much falls in each 6-hour block, out 3 days. No color means no rain forecast."}};
 const wxTz=()=>(typeof RES!=="undefined"&&RES&&RES.tz)||undefined;
@@ -57,7 +57,7 @@ const wxLoad=url=>WX.ok[url]||(WX.ok[url]=new Promise((res,rej)=>{const im=new I
 async function wxShow(i,quiet){
   if(!WX.map||!WX.frames.length)return; WX.i=Math.max(0,Math.min(WX.frames.length-1,i));
   const f=WX.frames[WX.i], v=WX.view||(WX.view=wxView()), u=wxFrameUrls(f,v), my=++WX.seq;
-  $("wxSlide").value=WX.i; $("wxTime").textContent=f.label; for(const b of $("wxHours").children)b.classList.toggle("on",+b.dataset.f===WX.i); if(!quiet)$("wxMsg").textContent="Loading...";
+  $("wxSlide").value=WX.i; $("wxTime").textContent=f.label; wxArrows(); for(const b of $("wxHours").children)b.classList.toggle("on",+b.dataset.f===WX.i); if(!quiet)$("wxMsg").textContent="Loading...";
   try{await Promise.all([wxLoad(u.fill),u.barbs?wxLoad(u.barbs):null]);
     if(my!==WX.seq)return; // a newer frame was asked for while this one loaded
     WX.fill.setUrl(u.fill); WX.fill.setBounds(v.bounds); WX.fill.setOpacity(WX.mode==="radar"?.85:WX.mode==="rain"?.8:.62);
@@ -83,22 +83,48 @@ function wxHours(){
   box.hidden=!on; if(!on)return;
   const o=RES.obs; $("wxNow").textContent=o?`Right now: ${Math.round(o.wind)} mph from the ${o.dir!=null?compass(o.dir):"?"}${o.gust?`, gusts ${Math.round(o.gust)}`:""}, measured at ${o.name} (${o.id}), ${fmtTime(o.at,RES.tz)}.`:"No nearby Weather Service station reported wind on the last pull.";
   const hb=$("wxHours"), top=Math.max(15,...hs.map(h=>Math.max(h.w||0,h.g||0))); hb.textContent="";
-  let j=0; const fr=WX.frames, fh=fr.map(f=>+localKey(new Date(f.t),RES.tz).slice(11,13));
-  hs.forEach(h=>{while(j<fr.length&&fh[j]!==h.h)j++; if(j>12){j=0;return} // an hour already past (older pull): no frame for it
-    const i=j++, c=el("button","hr"+((h.w||0)<6?" lt":"")+(i===WX.i?" on":"")); c.type="button"; c.dataset.f=i;
+  const fk=WX.frames.map(f=>localKey(new Date(f.t),RES.tz).slice(0,13)); let shown=0;
+  hs.forEach(h=>{const i=fk.indexOf(h.t); if(i<0||shown>=13)return; shown++; // an hour already past (older pull) has no frame
+    const c=el("button","hr"+((h.w||0)<6?" lt":"")+(i===WX.i?" on":"")); c.type="button"; c.dataset.f=i;
     const col=el("div","col"), gu=el("i","gu"), ba=el("i");
     gu.style.height=Math.round(100*(h.g||0)/top)+"%"; ba.style.height=Math.max(2,Math.round(100*(h.w||0)/top))+"%"; col.append(gu,ba);
     c.append(el("span","mph",Math.round(h.w||0)),col,arrow(h.d||0),el("span","t",i===0?"Now":hr12(h.h)));
     c.setAttribute("aria-label",`${i===0?"Now":hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}. Show on the map.`);
     c.onclick=()=>{if(WX.timer)wxStop();wxShow(i)}; hb.appendChild(c)});
   $("wxHrCap").textContent=`Miles per hour. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed. Tap an hour to see it on the map. Source: ${hs.some(h=>h.wsrc==="nws")?"National Weather Service hourly forecast for your pin":"model backup, the Weather Service grid did not load"}, pulled ${fmtTime(RES.at,RES.tz)}.`}
+// ---------- wind arrows ----------
+// Plain arrows instead of weather-map barbs. The orange one is the pin, from the same forecast the score reads. The dark
+// ones are the Weather Service hourly forecast for eight points around the pin, fetched once and reused for every hour.
+const WXA={key:"",at:0,pts:[],marks:[]};
+const WX_DIRS=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const wxArrowSvg=(deg,cls)=>`<svg viewBox="0 0 40 40" class="${cls}" aria-hidden="true"><path d="M20 37 L8 21 L15.5 21 L15.5 4 L24.5 4 L24.5 21 L32 21 Z" transform="rotate(${Math.round(deg)} 20 20)"/></svg>`; // points down at 0: a north wind heads south
+function wxArrowsLoad(sp){
+  const key=sp.id+":"+sp.lat+","+sp.lon; if(WXA.key===key&&Date.now()-WXA.at<45*6e4)return; WXA.key=key; WXA.at=Date.now(); WXA.pts=[];
+  for(const dy of [-1,0,1])for(const dx of [-1,0,1]){if(!dx&&!dy)continue; const la=sp.lat+dy*.55, lo=sp.lon+dx*.8;
+    getJSON(`https://api.weather.gov/points/${la.toFixed(4)},${lo.toFixed(4)}`).then(p=>getJSON(p.properties.forecastHourly,20000)).then(j=>{const m={};
+      for(const q of j.properties.periods||[]){const n=(String(q.windSpeed).match(/\d+/g)||[]).map(Number), d=WX_DIRS.indexOf(q.windDirection);
+        m[new Date(q.startTime).toISOString().slice(0,13)]={w:n.length?Math.max(...n):0,d:d<0?null:d*22.5}}
+      if(WXA.key===key){WXA.pts.push({la,lo,m});wxArrows()}}).catch(()=>{})}} // open water or a point with no forecast: no arrow there
+function wxArrows(){
+  for(const k of WXA.marks)WX.map.removeLayer(k); WXA.marks=[];
+  const f=WX.frames[WX.i], at=$("wxAt"), on=(WX.mode==="wind"||WX.mode==="gust")&&f&&WX.map; if(!on){at.hidden=true;return}
+  const put=(la,lo,w,d,me)=>{const html=(d==null||w<1?'<span class="calm"></span>':wxArrowSvg(d,me?"me":""))+`<b>${Math.round(w)}</b>`;
+    WXA.marks.push(L.marker([la,lo],{interactive:false,keyboard:false,zIndexOffset:me?500:0,icon:L.divIcon({className:"wxarrow"+(me?" me":""),html,iconSize:me?[56,70]:[40,54],iconAnchor:me?[28,28]:[20,20]})}).addTo(WX.map))};
+  const utc=wxIso(f.t).slice(0,13); for(const p of WXA.pts){const v=p.m[utc]; if(v)put(p.la,p.lo,v.w,v.d,false)}
+  const sp=spot(), hs=typeof RES!=="undefined"&&RES&&RES.spotId===S.active&&RES.wind12||[], h=sp&&hs.find(x=>x.t===localKey(new Date(f.t),RES.tz).slice(0,13));
+  if(!h||h.w==null){at.hidden=true;return}
+  put(sp.lat,sp.lon,h.w,h.d,true); at.hidden=false; at.innerHTML="";
+  const ic=el("span","ic"); ic.innerHTML=h.w<1?"":wxArrowSvg(h.d||0,"me");
+  const from=compass(h.d||0), to=compass((h.d||0)+180);
+  at.append(ic,el("span","big",h.w<1?"Calm":`${from} ${Math.round(h.w)} mph`),el("span","sub",h.w<1?"at your spot":`at your spot${h.g?`, gusts ${Math.round(h.g)}`:""}. Blowing from the ${from} toward the ${to}.`))}
+
 function wxKey(){const k=$("wxKey"), M=WX_MODES[WX.mode]; k.textContent="";
   for(const [t,c] of WX_KEYS[WX.mode]){const s=el("span","k");const sw=el("i");sw.style.background=c;s.append(sw,el("b",null,t));k.appendChild(s)}
   if(M.unit)k.appendChild(el("span","u",M.unit)); $("wxNote").textContent=M.note}
 function wxMode(m){wxStop(); WX.mode=m; WX.seq++;
   for(const b of document.querySelectorAll("#wxModes button"))b.setAttribute("aria-pressed",b.dataset.m===m?"true":"false");
   WX.frames=wxFrames(m); const s=$("wxSlide"); s.max=WX.frames.length-1; s.setAttribute("aria-label",m==="radar"?"Radar time":"Forecast time");
-  wxKey(); wxHours(); wxShow(m==="radar"?WX.frames.length-1:0)}
+  if((m==="wind"||m==="gust")&&spot())wxArrowsLoad(spot()); wxKey(); wxHours(); wxShow(m==="radar"?WX.frames.length-1:0)}
 
 function wxRun(){
   const sp=spot(); $("wxNone").hidden=!!sp; $("wxBox").hidden=!sp; if(!sp)return;
