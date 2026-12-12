@@ -1,0 +1,13 @@
+# Cast and Blast Journals
+
+> Duck hunting and fishing guides, gear reviews and trip journals from Doug Muraki in Sacramento, California. Focus: Sacramento Valley and Pacific Flyway waterfowl, and how weather (wind, fog, fronts) affects a hunt. Home of the free CAB Limits Hunt Forecast.
+
+## Guides
+- [How wind affects duck hunting](https://cabjournals.com/guides/wind-duck-hunting.html): best wind speed and direction, decoy setup for wind, reading a wind forecast.
+
+## Tools
+- [CAB Limits Hunt Forecast](https://cabjournals.com/hunt/): five-morning duck hunt forecast for any spot, built on National Weather Service data.
+
+## About
+- [How we review gear](https://cabjournals.com/reviews/how-we-review.html): hands-on vs roundup reviews, affiliate policy, video credit.
+- [About Doug](https://cabjournals.com/about.html)
