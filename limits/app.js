@@ -43,9 +43,9 @@ async function run(){
     const nws=wR.status==="fulfilled"?wR.value:null, north=nR.status==="fulfilled"?nR.value:{};
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
-    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id]); // the next five mornings, scored in core.js with this spot's settings
+    const {tz,days,next,wind12}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id]); // the next five mornings, scored in core.js with this spot's settings
     for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c}
-    RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
+    RES={at:Date.now(),tz,days,next,wind12,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
     st.className="status err";
@@ -106,6 +106,8 @@ function render(){
     nb.append(el("span","big",`${Math.round(o.wind)} mph`),el("span",null,`from the ${o.dir!=null?compass(o.dir):"?"}${o.gust?`, gusts ${Math.round(o.gust)}`:""}`),
       el("span","meta",`Measured at ${o.name} (${o.id}), ${fmtTime(o.at,RES.tz)}.${o.text?" "+o.text+".":""}${o.visMi!=null?` Visibility ${o.visMi>=9.5?"10+":o.visMi.toFixed(1)} mi.`:""}${o.tempF!=null?` ${Math.round(o.tempF)}°F.`:""}`))}
   else nb.append(el("span","meta","No nearby Weather Service station reported wind on this pull."));
+  nb.append(el("span","go","Tap for the wind map and the next 12 hours"));
+  if(typeof wxHours==="function")wxHours();
   const rep=S.reports[sp.id]; $("repLvl").value=rep?rep.lvl:""; $("repDate").value=rep?rep.d:todayIn(RES.tz);
   $("src").textContent=(RES.nws&&RES.nws.ok?`Wind, sky and fog: National Weather Service ${RES.nws.office} forecast grid${RES.nws.place?" near "+RES.nws.place:""}, issued ${fmtTime(RES.nws.issued,RES.tz)}. `:"The Weather Service did not answer, so wind is from the model backup. ")+`Storm history and pressure: Open-Meteo. Pulled ${fmtTime(RES.at,RES.tz)}.`;
 }
@@ -201,6 +203,9 @@ function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
   window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="map"&&typeof wxRun==="function")wxRun(); else if(typeof wxStop==="function"&&typeof WX!=="undefined"&&WX.timer)wxStop(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
+// The Wind right now block opens the wind map with the next 12 hours at the spot.
+const openWind=()=>{if(!spot()||typeof wxRun!=="function")return; if(typeof WX!=="undefined")WX.mode="wind"; show("map")};
+$("nowP").onclick=openWind; $("nowP").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openWind()}};
 $("spotBtn").onclick=()=>show("spots"); $("startBtn").onclick=()=>show("spots");
 
 // ---------- spots and map ----------

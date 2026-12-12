@@ -57,7 +57,7 @@ const wxLoad=url=>WX.ok[url]||(WX.ok[url]=new Promise((res,rej)=>{const im=new I
 async function wxShow(i,quiet){
   if(!WX.map||!WX.frames.length)return; WX.i=Math.max(0,Math.min(WX.frames.length-1,i));
   const f=WX.frames[WX.i], v=WX.view||(WX.view=wxView()), u=wxFrameUrls(f,v), my=++WX.seq;
-  $("wxSlide").value=WX.i; $("wxTime").textContent=f.label; if(!quiet)$("wxMsg").textContent="Loading...";
+  $("wxSlide").value=WX.i; $("wxTime").textContent=f.label; for(const b of $("wxHours").children)b.classList.toggle("on",+b.dataset.f===WX.i); if(!quiet)$("wxMsg").textContent="Loading...";
   try{await Promise.all([wxLoad(u.fill),u.barbs?wxLoad(u.barbs):null]);
     if(my!==WX.seq)return; // a newer frame was asked for while this one loaded
     WX.fill.setUrl(u.fill); WX.fill.setBounds(v.bounds); WX.fill.setOpacity(WX.mode==="radar"?.85:WX.mode==="rain"?.8:.62);
@@ -76,13 +76,29 @@ async function wxPlay(){
   let i=WX.i>=n-1?0:WX.i, laps=0; const step=()=>{wxShow(i,true); if(++i>=n){i=0; if(++laps>=3){wxStop()}}};
   step(); WX.timer=setInterval(step,WX.mode==="radar"?450:600)}
 
+// The pin's own numbers under the map: the live station reading, then this hour and the next 12 from the forecast.
+// The columns line up with the map's hourly frames, so tapping one moves the map to that hour.
+function wxHours(){
+  const box=$("wxHrBox"), hs=typeof RES!=="undefined"&&RES&&RES.spotId===S.active&&RES.wind12||[], on=(WX.mode==="wind"||WX.mode==="gust")&&hs.length>1;
+  box.hidden=!on; if(!on)return;
+  const o=RES.obs; $("wxNow").textContent=o?`Right now: ${Math.round(o.wind)} mph from the ${o.dir!=null?compass(o.dir):"?"}${o.gust?`, gusts ${Math.round(o.gust)}`:""}, measured at ${o.name} (${o.id}), ${fmtTime(o.at,RES.tz)}.`:"No nearby Weather Service station reported wind on the last pull.";
+  const hb=$("wxHours"), top=Math.max(15,...hs.map(h=>Math.max(h.w||0,h.g||0))); hb.textContent="";
+  let j=0; const fr=WX.frames, fh=fr.map(f=>+localKey(new Date(f.t),RES.tz).slice(11,13));
+  hs.forEach(h=>{while(j<fr.length&&fh[j]!==h.h)j++; if(j>12){j=0;return} // an hour already past (older pull): no frame for it
+    const i=j++, c=el("button","hr"+((h.w||0)<6?" lt":"")+(i===WX.i?" on":"")); c.type="button"; c.dataset.f=i;
+    const col=el("div","col"), gu=el("i","gu"), ba=el("i");
+    gu.style.height=Math.round(100*(h.g||0)/top)+"%"; ba.style.height=Math.max(2,Math.round(100*(h.w||0)/top))+"%"; col.append(gu,ba);
+    c.append(el("span","mph",Math.round(h.w||0)),col,arrow(h.d||0),el("span","t",i===0?"Now":hr12(h.h)));
+    c.setAttribute("aria-label",`${i===0?"Now":hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}. Show on the map.`);
+    c.onclick=()=>{if(WX.timer)wxStop();wxShow(i)}; hb.appendChild(c)});
+  $("wxHrCap").textContent=`Miles per hour. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed. Tap an hour to see it on the map. Source: ${hs.some(h=>h.wsrc==="nws")?"National Weather Service hourly forecast for your pin":"model backup, the Weather Service grid did not load"}, pulled ${fmtTime(RES.at,RES.tz)}.`}
 function wxKey(){const k=$("wxKey"), M=WX_MODES[WX.mode]; k.textContent="";
   for(const [t,c] of WX_KEYS[WX.mode]){const s=el("span","k");const sw=el("i");sw.style.background=c;s.append(sw,el("b",null,t));k.appendChild(s)}
   if(M.unit)k.appendChild(el("span","u",M.unit)); $("wxNote").textContent=M.note}
 function wxMode(m){wxStop(); WX.mode=m; WX.seq++;
   for(const b of document.querySelectorAll("#wxModes button"))b.setAttribute("aria-pressed",b.dataset.m===m?"true":"false");
   WX.frames=wxFrames(m); const s=$("wxSlide"); s.max=WX.frames.length-1; s.setAttribute("aria-label",m==="radar"?"Radar time":"Forecast time");
-  wxKey(); wxShow(m==="radar"?WX.frames.length-1:0)}
+  wxKey(); wxHours(); wxShow(m==="radar"?WX.frames.length-1:0)}
 
 function wxRun(){
   const sp=spot(); $("wxNone").hidden=!!sp; $("wxBox").hidden=!sp; if(!sp)return;

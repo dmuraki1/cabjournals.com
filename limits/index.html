@@ -106,7 +106,7 @@
       <p id="fogLinks" class="small links"></p>
     </section>
 
-    <section id="nowP" class="panel" hidden>
+    <section id="nowP" class="panel tap" hidden role="button" tabindex="0" aria-label="Wind right now. Opens the wind map and the next 12 hours.">
       <h2>Wind right now</h2>
       <div id="now" class="now"></div>
     </section>
@@ -143,6 +143,12 @@
           <button class="btn ghost" id="wxPlay" type="button" aria-pressed="false">Play</button>
           <input id="wxSlide" type="range" min="0" max="0" step="1" value="0" aria-label="Forecast time">
           <button class="btn ghost" id="wxHome" type="button" aria-label="Back to my spot">My spot</button>
+        </div>
+        <div id="wxHrBox" hidden>
+          <h3>Wind at your spot, next 12 hours</h3>
+          <p id="wxNow" class="small"></p>
+          <div id="wxHours" class="hours wxhours"></div>
+          <p id="wxHrCap" class="small muted"></p>
         </div>
         <div id="wxKey" class="wxkey" aria-label="Color key"></div>
         <p id="wxNote" class="small muted"></p>

@@ -370,13 +370,13 @@ function forecastDays(model,nws,north,rep,pool,nowMs,prefs){
       f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
       c:r.c,wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
       hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))})}
-  return {tz,today,days,next:comingHours(rows,nowKey,8)};
+  return {tz,today,days,next:comingHours(rows,nowKey,8),wind12:comingHours(rows,nowKey,13)}; // wind12: this hour plus the next 12, for the Map tab
 }
 // The next n hours at the pin, starting with the current hour: what the sky is forecast to do.
 const skyWord=(cloud,fogCov)=>fogCov>=.6?"Fog":fogCov>0?"Patchy fog":cloud==null?"":cloud<25?"Clear":cloud<60?"Partly cloudy":cloud<88?"Mostly cloudy":"Overcast";
 function comingHours(rows,nowKey,n){
   return rows.filter(r=>r.t>=nowKey).slice(0,n||8).map(r=>{const fc=r.fogCov!=null?r.fogCov:(r.code===45||r.code===48||(r.vis!=null&&r.vis<1000))?1:0;
-    return {h:+r.t.slice(11,13),cloud:r.cloud,fog:fc,sky:skyWord(r.cloud,fc),visMi:r.visNws!=null?r.visNws:null,w:r.wind,g:r.gust,d:r.dir,src:r.skySrc==="nws"?"nws":"model"}})}
+    return {h:+r.t.slice(11,13),cloud:r.cloud,fog:fc,sky:skyWord(r.cloud,fc),visMi:r.visNws!=null?r.visNws:null,w:r.wind,g:r.gust,d:r.dir,src:r.skySrc==="nws"?"nws":"model",wsrc:r.windSrc==="nws"?"nws":"model"}})}
 // Milliseconds for a wall-clock time (date "YYYY-MM-DD", hour, minute) in a time zone.
 function zonedMs(date,h,m,tz){const guess=Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8,10),h,m);
   let t=guess;for(let i=0;i<2;i++){const k=localKey(new Date(t),tz), mm=new Date(t).getUTCMinutes();

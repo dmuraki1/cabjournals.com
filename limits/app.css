@@ -165,3 +165,11 @@ tr.editing td{background:var(--paper-2)}
 .wxkey .k i{display:block;width:100%;height:12px;border:1px solid var(--line)}
 .wxkey .k b{font-weight:600;min-height:1.2em}
 .wxkey .u{font:500 .72rem var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-left:6px}
+.panel.tap{cursor:pointer}
+.panel.tap:hover,.panel.tap:focus-visible{border-color:var(--moss)}
+.now .go{flex:1 1 100%;font:600 .84rem var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--rust)}
+.now .go::after{content:" \203A"}
+.wxhours{margin-top:6px}
+.wxhours .hr{background:none;border:0;padding:2px 0;color:inherit;font-family:inherit;cursor:pointer;border-radius:4px}
+.wxhours .hr.on{outline:2px solid var(--orange);outline-offset:1px}
+.wxhours .hr .col{height:64px}
