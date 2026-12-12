@@ -173,3 +173,14 @@ tr.editing td{background:var(--paper-2)}
 .wxhours .hr{background:none;border:0;padding:2px 0;color:inherit;font-family:inherit;cursor:pointer;border-radius:4px}
 .wxhours .hr.on{outline:2px solid var(--orange);outline-offset:1px}
 .wxhours .hr .col{height:64px}
+.wxarrow{display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.wxarrow svg{width:40px;height:40px;fill:#1E241C;stroke:#fff;stroke-width:2.2;stroke-linejoin:round;paint-order:stroke}
+.wxarrow.me svg,.wxat svg{width:56px;height:56px;fill:#FC6736;stroke:#1E241C;stroke-width:2}
+.wxarrow b{font:700 .82rem/1 var(--cond);color:#1E241C;background:rgba(255,255,255,.88);border-radius:3px;padding:1px 4px;margin-top:-4px}
+.wxarrow.me b{font-size:.95rem;background:#1E241C;color:#fff}
+.wxarrow .calm{width:12px;height:12px;border-radius:50%;border:3px solid #1E241C;background:#fff;margin:14px 0}
+.wxat{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin:12px 0 0}
+.wxat .ic{flex:none;width:56px;height:56px}
+.wxat .big{font:400 1.7rem/1 var(--display)}
+.wxat .sub{flex:1 1 60%;color:var(--ink-soft);font-size:.9rem}
+.wxat[hidden]{display:none}
