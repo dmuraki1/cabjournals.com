@@ -112,7 +112,7 @@ async function memberPool(sp,today){
   POOLC[key]={at:Date.now(),rows};return rows}
 
 // ---------- share a hunt from the log ----------
-function renderShare(){const box=$("lgShareBox"); if(!box)return; box.hidden=!member();
+function renderShare(){const box=$("lgShareBox"); if(!box)return; box.hidden=!member()||(typeof LGED!=="undefined"&&!!LGED);
   $("lgShareNote").textContent=spot()?"Members see only the zone (about 10 miles across), never your pin.":"Pick a spot first."}
 async function photoBlob(file){ // re-draw the picture: drops GPS and every other hidden tag, and shrinks it for the upload
   let img; try{img=await createImageBitmap(file,{imageOrientation:"from-image"})}catch(e){img=await createImageBitmap(file)}

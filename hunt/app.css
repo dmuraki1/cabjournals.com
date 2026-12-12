@@ -148,3 +148,5 @@ label.chk input{width:20px;height:20px;flex:none}
 .pnote{margin:8px 0 0;padding:8px 10px;border-radius:6px;font-size:.9rem;border-left:4px solid var(--good);background:var(--paper)}
 .pnote.no{border-left-color:var(--bad)}
 .day .lim{font:700 .72rem var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--good)}
+.lgEd{font:700 .8rem var(--cond);letter-spacing:.06em;text-transform:uppercase;min-height:36px;padding:4px 10px;border:1px solid var(--moss);border-radius:6px;background:transparent;color:var(--moss);cursor:pointer}
+tr.editing td{background:var(--paper-2)}
