@@ -6,7 +6,7 @@
 - [How wind affects duck hunting](https://cabjournals.com/guides/wind-duck-hunting.html): best wind speed and direction, decoy setup for wind, reading a wind forecast.
 
 ## Tools
-- [CAB Limits Hunt Forecast](https://cabjournals.com/hunt/): five-morning duck hunt forecast for any spot, built on National Weather Service data.
+- [CAB Limits Hunt Forecast](https://cabjournals.com/limits/): five-morning duck hunt forecast for any spot, built on National Weather Service data.
 
 ## About
 - [How we review gear](https://cabjournals.com/reviews/how-we-review.html): hands-on vs roundup reviews, affiliate policy, video credit.
