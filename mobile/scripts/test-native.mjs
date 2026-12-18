@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 const require=createRequire(import.meta.url);
-const core=require("../../hunt/core.js");
+const core=require("../../limits/core.js");
 const H=36e5;
 // Synthetic Open-Meteo answer for a spot in the Sacramento Valley, local times (timezone=auto), PST = UTC-8.
 function openMeteo(startIso,days,{good=true}={}){

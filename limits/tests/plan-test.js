@@ -1,5 +1,5 @@
 // Free vs paid limits and the sign-up checks.
-// Run: node hunt/tests/plan-test.js
+// Run: node limits/tests/plan-test.js
 const C=require("../core.js");
 let fail=0; const ok=(c,m)=>{console.log((c?"PASS ":"FAIL ")+m); if(!c)fail++};
 const free=C.planOf(false), paid=C.planOf(true);

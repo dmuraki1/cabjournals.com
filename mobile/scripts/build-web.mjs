@@ -1,10 +1,10 @@
-// Packs the web app in ../hunt into www/ for the phone apps. The hunt/ folder stays the one source of truth: this
+// Packs the web app in ../limits into www/ for the phone apps. The limits/ folder stays the one source of truth: this
 // only copies it, swaps the CDN links for local copies (so the app opens with no signal), drops the web-only
 // service worker and install manifest, adds native.js, and builds the background check (www/runners/hunt.js).
 import {readFileSync as rd, writeFileSync as wr, mkdirSync, rmSync, cpSync, readdirSync} from "node:fs";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
-const here=dirname(fileURLToPath(import.meta.url)), root=join(here,".."), hunt=join(root,"..","hunt"), www=join(root,"www"), nm=join(root,"node_modules");
+const here=dirname(fileURLToPath(import.meta.url)), root=join(here,".."), hunt=join(root,"..","limits"), www=join(root,"www"), nm=join(root,"node_modules");
 rmSync(www,{recursive:true,force:true}); mkdirSync(join(www,"vendor","fonts"),{recursive:true}); mkdirSync(join(www,"runners"));
 for(const f of ["app.css","core.js","feeds.js","app.js","members.js","privacy.html","icon-192.png","icon-512.png","logo.png","logo-mark.png"])cpSync(join(hunt,f),join(www,f));
 cpSync(join(root,"native","native.js"),join(www,"native.js"));
