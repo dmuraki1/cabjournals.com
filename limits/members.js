@@ -1,15 +1,17 @@
 "use strict";
-// Members: sign in with an emailed code, share hunts by zone, see where members are finding birds, keep spots on the account.
+// Accounts: everyone signs up with a username, email and password before the forecast. Free accounts get one spot and
+// two mornings; members (is_subscriber) get everything. Members also: share hunts by zone, see where members are finding birds, keep spots on the account.
 // Privacy: a shared report carries only its zone (about 10 miles across), never the pin. Raw reports and saved spots are
 // readable only by their owner; other members get zone numbers and photos through server functions. The key below is the
 // public "publishable" key; the database's row rules are what keep data private.
-const SB="https://szobyjtyvqobfnbnfzpu.supabase.co", SBKEY="sb_publishable_Wv4f1Q0DFJm2GdaAllIDxQ_A7SlURVa", AKEY="cabhunt1_auth";
+const SB="https://szobyjtyvqobfnbnfzpu.supabase.co", SBKEY="sb_publishable_Wv4f1Q0DFJm2GdaAllIDxQ_A7SlURVa", AKEY="cabhunt1_auth", PKEY="cabhunt1_prof";
 let AUTH=null, PROF=null, POOLC={}, MAPZ=null, ZLAYER=null;
-try{AUTH=JSON.parse(localStorage.getItem(AKEY)||"null")}catch(e){}
+try{AUTH=JSON.parse(localStorage.getItem(AKEY)||"null");if(AUTH)PROF=JSON.parse(localStorage.getItem(PKEY)||"null")}catch(e){}
+const saveProf=p=>{PROF=p;try{p?localStorage.setItem(PKEY,JSON.stringify(p)):localStorage.removeItem(PKEY)}catch(e){}};
 let LINKUSER=null; // signed in from an emailed link: read the session from the page address, then look up who it is
 if(typeof AUTH_HASH==="string"&&AUTH_HASH){const q=new URLSearchParams(AUTH_HASH);
   if(q.get("access_token")&&q.get("refresh_token")){AUTH={at:q.get("access_token"),rt:q.get("refresh_token"),exp:Date.now()+(+q.get("expires_in")||3600)*1000,uid:null,email:null};LINKUSER=true}}
-const saveAuth=a=>{AUTH=a;try{a?localStorage.setItem(AKEY,JSON.stringify(a)):localStorage.removeItem(AKEY)}catch(e){}};
+const saveAuth=a=>{AUTH=a;try{a?localStorage.setItem(AKEY,JSON.stringify(a)):localStorage.removeItem(AKEY)}catch(e){};if(!a)saveProf(null)};
 const member=()=>!!(PROF&&PROF.is_subscriber);
 const isoDay=(d,n)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);return x.toLocaleDateString("en-CA")};
 
@@ -21,7 +23,7 @@ async function token(){
   if(!AUTH)return null;
   if(Date.now()<AUTH.exp-60000)return AUTH.at;
   try{keep(await authCall("token?grant_type=refresh_token",{refresh_token:AUTH.rt}));return AUTH.at}
-  catch(e){if(navigator.onLine!==false){saveAuth(null);PROF=null}return null}}
+  catch(e){if(navigator.onLine!==false&&/refresh|token|session|grant/i.test(e.message)){saveAuth(null);show("auth")}return null}}
 async function api(path,opt){opt=opt||{};const t=await token(); if(!t)throw new Error("signed out");
   const r=await fetch(SB+path,{method:opt.method||"GET",headers:Object.assign({apikey:SBKEY,Authorization:"Bearer "+t},opt.body&&!(opt.body instanceof Blob)?{"Content-Type":"application/json"}:{},opt.headers||{}),
     body:opt.body instanceof Blob?opt.body:opt.body!=null?JSON.stringify(opt.body):undefined});
@@ -29,16 +31,20 @@ async function api(path,opt){opt=opt||{};const t=await token(); if(!t)throw new 
   if(!r.ok)throw new Error((j&&(j.message||j.error))||("server error "+r.status)); return j}
 const rpc=(fn,args)=>api("/rest/v1/rpc/"+fn,{method:"POST",body:args});
 
-async function loadProfile(){if(!AUTH){PROF=null;return}
-  try{const j=await api("/rest/v1/profiles?select=display_name,is_subscriber&id=eq."+AUTH.uid);PROF=j&&j[0]||{is_subscriber:false}}catch(e){if(!AUTH)PROF=null}}
+async function loadProfile(){if(!AUTH){saveProf(null);return}
+  try{const j=await api("/rest/v1/profiles?select=display_name,username,is_subscriber&id=eq."+AUTH.uid);saveProf(j&&j[0]||{is_subscriber:false})}catch(e){if(!AUTH)saveProf(null)}}
+const anonRpc=async(fn,args)=>{const r=await fetch(SB+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SBKEY,"Content-Type":"application/json"},body:JSON.stringify(args)});
+  const j=await r.json().catch(()=>null); if(!r.ok)throw new Error((j&&j.message)||("server error "+r.status)); return j};
 
 // ---------- account screen ----------
 function renderAccount(){
-  const out=!AUTH; $("acOut").hidden=!out; $("acIn").hidden=out;
+  const out=!AUTH; $("acIn").hidden=out;
   if(out)return;
-  $("acWho").textContent=`Signed in as ${AUTH.email||"member"}.`;
-  $("acStatus").textContent=!PROF?"Checking your membership...":member()?"Member: you can share hunts and see member reports.":"Not a member yet. The member beta is invite only: ask CAB Limits to turn on your account.";
+  $("acWho").textContent=`Signed in as ${PROF&&PROF.username||AUTH.email||"member"}${PROF&&PROF.username&&AUTH.email?" ("+AUTH.email+")":""}.`;
+  $("acStatus").textContent=!PROF?"Checking your membership...":member()?"Member: all five mornings, every spot, and member reports.":"Free account: one spot, today and tomorrow. Membership is in beta and invite only: email hunt@cabjournals.com to get on the list.";
   if(PROF&&document.activeElement!==$("acName"))$("acName").value=PROF.display_name||"";
+  if(PROF&&document.activeElement!==$("acUser"))$("acUser").value=PROF.username||"";
+  if(PROF&&!PROF.username)$("acUserMsg").textContent="Pick a username so you can sign in with it and a password.";
   $("acPhone").checked=!!S.phoneOnly;
   $("memP").hidden=!member(); $("feedP").hidden=!member();
   renderShare(); renderMyHunts();
@@ -57,24 +63,69 @@ $("acDel").onclick=async()=>{const b=$("acDel"), m=$("acMsg");
   m.textContent="Deleting...";
   try{const files=await api("/storage/v1/object/list/hunt-photos",{method:"POST",body:{prefix:AUTH.uid+"/",limit:1000}});
     if(files&&files.length)await api("/storage/v1/object/hunt-photos",{method:"DELETE",body:{prefixes:files.map(f=>AUTH.uid+"/"+f.name)}});
-    await rpc("delete_my_account",{}); saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();
-    b.dataset.sure="";b.textContent="Delete my account";renderAccount();m.textContent="Your account and everything in it is deleted.";if(spot())run()}
+    await rpc("delete_my_account",{}); saveAuth(null);POOLC={};for(const s of S.spots)delete s.cid;persist();
+    b.dataset.sure="";b.textContent="Delete my account";renderAccount();RES=null;show("auth");render();auMsg("Your account and everything in it is deleted.")}
   catch(e){m.textContent="Could not delete yet: "+e.message+". Try again with signal.";b.dataset.sure="";b.textContent="Delete my account"}};
-$("acSend").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim();
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){m.textContent="Enter your email address.";return}
-  m.textContent="Sending...";
-  try{await authCall("otp",{email,create_user:true});$("acCodeRow").hidden=false;$("acCode").focus();m.textContent=`Sent to ${email}. Tap the link in the email, or type the code if it has one. It can take a minute. Check spam too.`}
-  catch(e){m.textContent="Could not send the code: "+e.message}};
-$("acGo").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(), raw=$("acCode").value.trim(), code=raw.replace(/\D/g,"");
-  // Letters in the box mean a password. Only the app store review account has one: reviewers can't read our emails.
-  const pw=/[^\d\s-]/.test(raw);
-  if(!pw&&code.length<6){m.textContent="Enter the code from the email.";return}
-  m.textContent="Signing in...";
-  try{keep(await authCall(pw?"token?grant_type=password":"verify",pw?{email,password:raw}:{type:"email",email,token:code}));m.textContent="";$("acCode").value="";$("acCodeRow").hidden=true;
-    await loadProfile();await syncSpots();renderAccount();POOLC={};if(member()){memRun();if(spot())run()}}
-  catch(e){m.textContent="That code did not work: "+e.message}};
+// ---------- sign up, sign in, reset ----------
+const auMsg=t=>{$("auMsg").textContent=t||""};
+function auTab(up){$("auUp").hidden=!up;$("auIn").hidden=up;$("auUpTab").setAttribute("aria-selected",up);$("auInTab").setAttribute("aria-selected",!up);auMsg("")}
+$("auUpTab").onclick=()=>auTab(true); $("auInTab").onclick=()=>auTab(false);
+$("suShow").onchange=()=>{$("suPass").type=$("suShow").checked?"text":"password"};
+const emailOk=e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+const friendly=m=>/invalid login|invalid_grant/i.test(m)?"Wrong username, email or password.":/not confirmed/i.test(m)?"Finish sign-up with the code we emailed first.":/rate|too many|security purposes/i.test(m)?"Too many tries. Wait a few minutes and try again.":/weak|pwned|leaked/i.test(m)?"Pick a stronger password.":m;
+async function signedIn(j){keep(j); auMsg(""); for(const id of ["suPass","siPass","rsPass","suCode","rsCode"])$(id).value="";
+  await loadProfile(); show("forecast"); render(); renderAccount(); await syncSpots();
+  if(spot()&&canOpen(spot())){run();fogRun()} else if(!spot())show("forecast")}
+async function verifyCode(email,code){ // the sign-up code checks as "email" on current Supabase and "signup" on older settings
+  try{return await authCall("verify",{type:"email",email,token:code})}catch(e){return await authCall("verify",{type:"signup",email,token:code})}}
+$("auUp").onsubmit=async ev=>{ev.preventDefault();
+  const u=normUser($("suUser").value), email=$("suEmail").value.trim(), pw=$("suPass").value;
+  const bad=usernameProblem(u)||(!emailOk(email)&&"Enter your email address.")||passwordProblem(pw,u); if(bad){auMsg(bad);return}
+  auMsg("Creating your account...");
+  try{if(await anonRpc("username_taken",{u})){auMsg("That username is taken. Pick another.");return}
+    const j=await authCall("signup",{email,password:pw,data:{username:u}});
+    if(j.access_token){await signedIn(j);return}
+    const usr=j.user||j; if(usr&&Array.isArray(usr.identities)&&!usr.identities.length){auMsg("That email already has an account. Sign in, or use Forgot password.");return}
+    $("suCodeRow").hidden=false; $("suCode").focus(); auMsg(`Code sent to ${email}. It can take a minute.`)}
+  catch(e){auMsg("Could not create the account: "+friendly(e.message))}};
+$("suVerify").onclick=async()=>{const email=$("suEmail").value.trim(), code=$("suCode").value.replace(/\D/g,"");
+  if(code.length<6){auMsg("Enter the code from the email.");return}
+  auMsg("Checking the code...");
+  try{await signedIn(await verifyCode(email,code))}catch(e){auMsg("That code did not work: "+friendly(e.message))}};
+$("auIn").onsubmit=async ev=>{ev.preventDefault();
+  const who=$("siUser").value.trim(), pw=$("siPass").value; if(!who||!pw){auMsg("Enter your username or email, and your password.");return}
+  auMsg("Signing in...");
+  try{let email=who;
+    if(!who.includes("@")){email=await anonRpc("login_email",{u:normUser(who),pw});
+      if(!email){auMsg("Wrong username or password. Five misses locks the name for 15 minutes.");return}}
+    await signedIn(await authCall("token?grant_type=password",{email,password:pw}))}
+  catch(e){const m=friendly(e.message);auMsg(m);
+    if(/code we emailed/.test(m)&&who.includes("@")){auTab(true);$("suEmail").value=who;$("suCodeRow").hidden=false;
+      try{await authCall("resend",{type:"signup",email:who});auMsg("Finish sign-up: we just emailed you a new code.")}catch(x){}}}};
+$("rsOpen").onclick=()=>{$("rsBox").hidden=false;const w=$("siUser").value.trim();if(w.includes("@"))$("rsEmail").value=w;$("rsEmail").focus()};
+$("rsSend").onclick=async()=>{const email=$("rsEmail").value.trim(); if(!emailOk(email)){auMsg("Enter the email on your account.");return}
+  auMsg("Sending...");
+  try{await authCall("otp",{email,create_user:false})}catch(e){if(/rate|too many|security purposes/i.test(e.message)){auMsg(friendly(e.message));return}}
+  $("rsCodeRow").hidden=false; $("rsCode").focus(); auMsg(`If ${email} has an account, a code is on its way. Check spam too.`)};
+$("rsGo").onclick=async()=>{const email=$("rsEmail").value.trim(), code=$("rsCode").value.replace(/\D/g,""), pw=$("rsPass").value;
+  if(code.length<6){auMsg("Enter the code from the email.");return}
+  const bad=passwordProblem(pw,PROF&&PROF.username); if(bad){auMsg(bad);return}
+  auMsg("Checking the code...");
+  try{const j=await authCall("verify",{type:"email",email,token:code}); keep(j);
+    const r=await fetch(SB+"/auth/v1/user",{method:"PUT",headers:{apikey:SBKEY,Authorization:"Bearer "+j.access_token,"Content-Type":"application/json"},body:JSON.stringify({password:pw})});
+    if(!r.ok){const x=await r.json().catch(()=>({}));auMsg("Signed in, but the new password did not save: "+friendly(x.msg||x.message||String(r.status))+". Set it on the Birds tab.")}
+    $("rsBox").hidden=true; $("rsCodeRow").hidden=true; await signedIn(j)}
+  catch(e){auMsg("That code did not work: "+friendly(e.message))}};
+$("acSaveUser").onclick=async()=>{const m=$("acUserMsg"), u=normUser($("acUser").value), bad=usernameProblem(u); if(bad){m.textContent=bad;return}
+  try{await api("/rest/v1/profiles?id=eq."+AUTH.uid,{method:"PATCH",body:{username:u}});PROF.username=u;saveProf(PROF);m.textContent="Saved. Sign in with "+u+" or your email.";renderAccount()}
+  catch(e){m.textContent=/duplicate|unique/.test(e.message)?"That username is taken. Pick another.":"Could not save: "+e.message}};
+$("acSavePw").onclick=async()=>{const m=$("acPwMsg"), pw=$("acPw").value, bad=passwordProblem(pw,PROF&&PROF.username); if(bad){m.textContent=bad;return}
+  try{const t=await token(); const r=await fetch(SB+"/auth/v1/user",{method:"PUT",headers:{apikey:SBKEY,Authorization:"Bearer "+t,"Content-Type":"application/json"},body:JSON.stringify({password:pw})});
+    const j=await r.json().catch(()=>({})); if(!r.ok)throw new Error(j.msg||j.message||("error "+r.status));
+    $("acPw").value=""; m.textContent="Password set."}
+  catch(e){m.textContent="Could not set it: "+friendly(e.message)}};
 $("acOutBtn").onclick=async()=>{try{const t=await token();if(t)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+t}})}catch(e){}
-  saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();renderAccount();if(spot())run()};
+  saveAuth(null);POOLC={};for(const s of S.spots)delete s.cid;persist();renderAccount();RES=null;show("auth");render()};
 $("acSaveName").onclick=async()=>{const m=$("acNameMsg"), name=$("acName").value.trim().slice(0,40);
   try{await api("/rest/v1/profiles?id=eq."+AUTH.uid,{method:"PATCH",body:{display_name:name||null}});PROF.display_name=name;m.textContent="Saved."}
   catch(e){m.textContent="Could not save: "+e.message}};
@@ -166,8 +217,10 @@ async function loadFeed(zones,today){const box=$("feed"); box.textContent="";
 // ---------- boot ----------
 (async()=>{
   if(LINKUSER){try{const r=await fetch(SB+"/auth/v1/user",{headers:{apikey:SBKEY,Authorization:"Bearer "+AUTH.at}}),u=await r.json();
-      if(!r.ok||!u.id)throw new Error("link");saveAuth(Object.assign(AUTH,{uid:u.id,email:u.email}));show("birds")}
-    catch(e){AUTH=null;saveAuth(null);$("acMsg").textContent="That sign-in link did not work or has expired. Ask for a new one."}}
-  if(!AUTH){renderAccount();return}
-  await loadProfile(); renderAccount(); await syncSpots();
-  if(member()&&spot()){POOLC={};run()}})();
+      if(!r.ok||!u.id)throw new Error("link");saveAuth(Object.assign(AUTH,{uid:u.id,email:u.email}))}
+    catch(e){AUTH=null;saveAuth(null);show("auth");auMsg("That sign-in link did not work or has expired. Sign in with your password.")}}
+  if(!AUTH){renderAccount();show("auth");return}
+  if(LINKUSER){show("forecast");if(spot()){run();fogRun()}}
+  const was=member(); await loadProfile(); renderAccount(); await syncSpots();
+  if(member()!==was){POOLC={};render();if(spot()&&canOpen(spot())){run();fogRun()}}
+  else if(member()&&spot()){POOLC={};run()}})();

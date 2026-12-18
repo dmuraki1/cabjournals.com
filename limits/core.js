@@ -403,4 +403,28 @@ function morningAlerts(spots,nowMs,opt){
       body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon${b>=lim-1?", limit possible":""}.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
   return {alerts:out,cancel};
 }
-if(typeof module!=="undefined")module.exports={prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+
+// ---------- free vs paid ----------
+// Free accounts: one spot, today and tomorrow, wind right now, the hunt log. Paid: all five mornings, any number of spots
+// kept on the account, the what-works-here settings, the satellite fog view and next-hours sky, member bird reports.
+// The forecast runs on the phone, so these app limits are a courtesy line. Member reports and spots on the account are
+// enforced by the database (is_subscriber, can_add_spot).
+const PLANS={free:{name:"free",days:2,spots:1,prefs:false,fog:false,pool:false},paid:{name:"paid",days:5,spots:Infinity,prefs:true,fog:true,pool:true}};
+const planOf=paid=>paid?PLANS.paid:PLANS.free;
+// Which saved spots a plan can open: the first ones in the list, so a free account that already had several keeps the first.
+const openSpots=(spots,plan)=>spots.slice(0,Math.min(spots.length,plan.spots));
+const spotOpen=(spots,id,plan)=>openSpots(spots,plan).some(s=>s.id===id);
+const USER_RESERVED=["admin","cablimits","cab_limits","support","hunt","member","anonymous","moderator"];
+const normUser=u=>String(u||"").trim().toLowerCase();
+function usernameProblem(u){u=normUser(u);
+  if(u.length<3||u.length>20)return "Usernames are 3 to 20 characters.";
+  if(!/^[a-z0-9_]+$/.test(u))return "Use letters, numbers and _ only.";
+  if(USER_RESERVED.includes(u))return "That username is reserved. Pick another.";
+  return null}
+function passwordProblem(pw,u){pw=String(pw||"");
+  if(pw.length<8)return "Passwords are at least 8 characters.";
+  if(pw.length>72)return "Passwords are at most 72 characters.";
+  if(u&&pw.toLowerCase().includes(normUser(u))&&normUser(u).length>=3)return "Keep your username out of your password.";
+  if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
+  return null}
+if(typeof module!=="undefined")module.exports={PLANS,planOf,openSpots,spotOpen,usernameProblem,passwordProblem,normUser,USER_RESERVED,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
