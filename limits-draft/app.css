@@ -191,3 +191,6 @@ tr.editing td{background:var(--paper-2)}
 .wxat .big{font:400 1.7rem/1 var(--display)}
 .wxat .sub{flex:1 1 60%;color:var(--ink-soft);font-size:.9rem}
 .wxat[hidden]{display:none}
+/* Your own numbers on the How tab */
+input.wt{display:inline-block;width:4.2rem;min-height:36px;padding:4px 6px;margin-left:6px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+dt{align-items:center}dt label{display:inline;font:inherit;letter-spacing:0;text-transform:none;color:inherit}
