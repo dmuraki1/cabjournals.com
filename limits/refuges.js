@@ -11,8 +11,8 @@ function rfToday(){
 function rfLoad(){
   if(RF.data)return Promise.resolve();
   if(!RF.loading)RF.loading=Promise.all([
-    window.AskCore?null:new Promise((ok,no)=>{const s=document.createElement("script");s.src="/ask/ask-core.js";s.onload=ok;s.onerror=()=>no(new Error("core"));document.head.appendChild(s)}),
-    fetch("/ask/hunt-results.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+    window.AskCore?null:new Promise((ok,no)=>{const s=document.createElement("script");s.src="../ask/ask-core.js";s.onload=ok;s.onerror=()=>no(new Error("core"));document.head.appendChild(s)}),
+    fetch("../ask/hunt-results.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
   ]).then(r=>{RF.data=r[1];RF.days=AskCore.shootDays(RF.data);RF.date=RF.data.through}).catch(e=>{RF.loading=null;throw e});
   return RF.loading;
 }
