@@ -34,7 +34,7 @@ async function loadProfile(){if(!AUTH){PROF=null;return}
 
 // ---------- account screen ----------
 function renderAccount(){
-  const out=!AUTH; $("acOut").hidden=!out; $("acIn").hidden=out;
+  const out=!AUTH; $("acOut").hidden=!out; $("acIn").hidden=out; spotNote();
   if(out)return;
   $("acWho").textContent=`Signed in as ${AUTH.email||"member"}.`;
   $("acStatus").textContent=!PROF?"Checking your membership...":member()?"Member: you can share hunts and see member reports.":"Not a member yet. The member beta is invite only: ask CAB Limits to turn on your account.";
@@ -71,7 +71,11 @@ $("acGo").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(),
   if(!pw&&code.length<6){m.textContent="Enter the code from the email.";return}
   m.textContent="Signing in...";
   try{keep(await authCall(pw?"token?grant_type=password":"verify",pw?{email,password:raw}:{type:"email",email,token:code}));m.textContent="";$("acCode").value="";$("acCodeRow").hidden=true;
-    await loadProfile();await syncSpots();renderAccount();POOLC={};if(member()){memRun();if(spot())run()}}
+    const had=S.spots.length; await loadProfile();const ok=await syncSpots();renderAccount();POOLC={};if(member()){memRun();if(spot())run()}
+    const got=S.spots.length-had;
+    m.textContent=!ok?"Signed in, but your spots could not be checked just now. They will be checked the next time the app opens with signal."
+      :got>0?`Signed in. ${got} saved spot${got===1?"":"s"} came back from your account. Tap the spot name at the top to switch.`
+      :S.spots.length?"Signed in. Your spots are saved to your account.":"Signed in. No spots on this account yet: pick one on the Spot tab and it is saved to your account."}
   catch(e){m.textContent="That code did not work: "+e.message}};
 $("acOutBtn").onclick=async()=>{try{const t=await token();if(t)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+t}})}catch(e){}
   saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();renderAccount();if(spot())run()};
@@ -80,11 +84,23 @@ $("acSaveName").onclick=async()=>{const m=$("acNameMsg"), name=$("acName").value
   catch(e){m.textContent="Could not save: "+e.message}};
 $("acPhone").onchange=async()=>{const m=$("acPhoneMsg"); S.phoneOnly=$("acPhone").checked; persist();
   if(S.phoneOnly){m.textContent="Removing your spots from your account...";
-    try{await api("/rest/v1/saved_spots?user_id=eq."+AUTH.uid,{method:"DELETE"});for(const s of S.spots)delete s.cid;persist();m.textContent="Done. Your spots now live only on this phone."}
+    try{await api("/rest/v1/saved_spots?user_id=eq."+AUTH.uid,{method:"DELETE"});for(const s of S.spots)delete s.cid;persist();m.textContent="Done. Your spots now live only on this phone.";spotNote()}
     catch(e){m.textContent="Could not remove them yet: "+e.message+". Try again with signal."}}
   else{m.textContent="Copying your spots to your account...";await syncSpots();m.textContent="Done. Your spots will follow you to any phone you sign in on."}};
 
 // ---------- saved spots on the account ----------
+// Says plainly where the saved spots live. A phone's browser storage is not safe keeping: iPhones clear it for sites left
+// unopened, and every browser, home-screen copy and in-app link has its own. The account is what brings spots back.
+function spotNote(){const n=$("spotNote"), k=$("spotKeep"), b=$("backBox"); if(b)b.hidden=!!AUTH; if(!n)return;
+  const tot=S.spots.length, up=S.spots.filter(s=>s.cid).length;
+  if(!AUTH){n.textContent="These spots are only in this browser on this phone. If the phone clears them, or you open the app somewhere else, they are gone. Sign in to keep them on your account. Nobody else sees where you hunt.";k.hidden=false;return}
+  k.hidden=true;
+  n.textContent=S.phoneOnly?"On this phone only, by your choice (Birds tab, Your account). They will not come back on another phone or browser."
+    :up>=tot?`Saved to your account${AUTH.email?" ("+AUTH.email+")":""}. Sign in on any phone or browser and they come back. Private to you.`
+    :`${up} of ${tot} saved to your account so far. The rest are sent the next time the app opens with signal.`}
+function toSignIn(why){show("birds");$("acMsg").textContent=why;const e=$("acEmail");if(e){e.scrollIntoView({block:"center"});e.focus()}}
+$("backBtn").onclick=()=>toSignIn("Enter the email you signed in with before. Your spots come back as soon as you are in.");
+$("spotKeep").onclick=()=>toSignIn("Sign in and your spots are copied to your account.");
 async function syncSpots(){
   if(!AUTH||S.phoneOnly)return;
   try{
@@ -95,12 +111,13 @@ async function syncSpots(){
     if(!S.active&&S.spots[0])S.active=S.spots[0].id;
     persist(); render(); if(typeof renderSpots==="function")renderSpots();
     if(spot()&&!RES)run();
-  }catch(e){}}
+    return true;
+  }catch(e){return false}finally{spotNote()}}
 async function cloudSpotSaved(sp,quiet){if(!AUTH||S.phoneOnly)return;
   const body={name:sp.name.slice(0,60),lat:sp.lat,lon:sp.lon};
   try{if(sp.cid)await api("/rest/v1/saved_spots?id=eq."+sp.cid,{method:"PATCH",body});
     else{const j=await api("/rest/v1/saved_spots",{method:"POST",body,headers:{Prefer:"return=representation"}});sp.cid=j&&j[0]&&j[0].id}
-    if(!quiet)persist()}catch(e){}}
+    if(!quiet){persist();spotNote()}}catch(e){}}
 async function cloudSpotRemoved(sp){if(!AUTH||S.phoneOnly||!sp.cid)return;try{await api("/rest/v1/saved_spots?id=eq."+sp.cid,{method:"DELETE"})}catch(e){}}
 
 // ---------- member reports in the forecast ----------

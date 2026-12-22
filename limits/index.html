@@ -36,6 +36,10 @@
       <p>Drop a pin on your blind. You get a birds per gun forecast for each of the next five mornings, 6 AM to noon, built on wind, fog, the storm cycle, cold up north and the moon.</p>
       <p>Wind comes straight from the National Weather Service forecast for that exact spot.</p>
       <button class="btn" id="startBtn" type="button">Pick your spot</button>
+      <div id="backBox" class="backbox">
+        <p class="small muted">Saved spots before and they are gone? A phone keeps them per browser, so a new browser, a link opened inside another app, or a phone that cleared its storage starts empty. Sign in and the spots on your account come back.</p>
+        <button class="btn ghost" id="backBtn" type="button">Sign in to get my spots back</button>
+      </div>
     </div>
     <p id="status" class="status" role="status"></p>
     <div id="days" class="days"></div>
@@ -147,7 +151,8 @@
     <div class="panel" id="savedP" hidden>
       <h2>Saved spots</h2>
       <ul id="spotList" class="list"></ul>
-      <p class="small muted">Spots stay on this phone. Nobody else sees where you hunt.</p>
+      <p id="spotNote" class="small muted">Spots stay on this phone. Nobody else sees where you hunt.</p>
+      <button class="btn ghost" id="spotKeep" type="button" hidden>Sign in to keep my spots</button>
     </div>
   </section>
 
@@ -211,7 +216,7 @@
     <div class="panel">
       <h2>Your account</h2>
       <div id="acOut">
-        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password.</p>
+        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password. Signing in also keeps your saved spots on your account, so they come back on any phone or browser.</p>
         <label for="acEmail">Email<input id="acEmail" type="email" autocomplete="email" inputmode="email"></label>
         <div class="row"><button class="btn" id="acSend" type="button">Email me a code</button></div>
         <div id="acCodeRow" class="row" hidden>
