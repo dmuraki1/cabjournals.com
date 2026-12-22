@@ -23,7 +23,7 @@ const setHash=()=>{try{const sp=S.spots.find(s=>s.id===S.active), h=spotHash(sp)
   if(!sp){sp={id:"s"+Date.now().toString(36),name:name.slice(0,60),lat,lon};S.spots.push(sp)}
   S.active=sp.id;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}})();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()};
+const persist=()=>{try{if(typeof stampChanges==="function")stampChanges()}catch(e){};try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()}; // stampChanges (members.js) notes what changed, for the account copy
 const spot=()=>S.spots.find(s=>s.id===S.active)||null;
 const todayIn=tz=>{try{return new Date().toLocaleDateString("en-CA",tz?{timeZone:tz}:undefined)}catch(e){return new Date().toLocaleDateString("en-CA")}};
 const fmtTime=(d,tz)=>{try{return new Date(d).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit",timeZone:tz||undefined})}catch(e){return ""}};
@@ -293,7 +293,7 @@ $("spotSave").onclick=()=>{const m=$("spotMsg"), name=$("spotInput").value.trim(
   let sp=S.spots.find(s=>s.name.toLowerCase()===name.toLowerCase());
   if(sp){sp.lat=PICK.lat;sp.lon=PICK.lon;delete S.last[sp.id]}else{sp={id:"s"+Date.now().toString(36),name,lat:PICK.lat,lon:PICK.lon};S.spots.push(sp)}
   S.active=sp.id; persist(); if(typeof cloudSpotSaved==="function")cloudSpotSaved(sp).then(persist); RES=null; m.textContent=""; render(); show("forecast"); run()};
-function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hidden=!S.spots.length;
+function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hidden=!S.spots.length; if(typeof spotNote==="function")spotNote();
   for(const s of S.spots){const li=el("li"), nm=el("span","nm",s.name), acts=el("span","acts");
     nm.appendChild(el("small",null,s.id===S.active?"Showing now":`${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}`));
     const use=el("button","btn ghost","Show"); use.type="button"; use.onclick=()=>{S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
