@@ -7,7 +7,7 @@ const KEY="cabhunt1";
 // address replaces it; members.js finishes the sign-in.
 const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
 if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
-const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},prefs:{},last:{},cams:{}});
+const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},prefs:{},last:{},cams:{},weights:null});
 let S=blank(), LGED=null; // LGED: date of the logged hunt being edited
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
 // The active spot also rides in the page address (#spot=lat,lon,name). The part after # never leaves the phone,
@@ -43,7 +43,7 @@ async function run(){
     const nws=wR.status==="fulfilled"?wR.value:null, north=nR.status==="fulfilled"?nR.value:{};
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
-    const {tz,days,next,wind12}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id]); // the next five mornings, scored in core.js with this spot's settings
+    const {tz,days,next,wind12}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id],S.weights); // the next five mornings, scored in core.js with this spot's settings
     for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c}
     RES={at:Date.now(),tz,days,next,wind12,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
@@ -90,9 +90,10 @@ function render(){
     c.append(el("span","mph",Math.round(h.w||0)),col,arrow(h.d||0),el("span","t",hr12(h.h))); c.title=`${hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}`; hb.appendChild(c)}
   $("hoursCap").textContent=`Miles per hour, 5 AM to noon. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed. Source: ${r.windSrc==="nws"?"National Weather Service forecast grid":"model backup, the Weather Service grid did not load"}.`;
   const fb=$("factors"); fb.textContent="";
-  for(const key of Object.keys(WEIGHTS).sort((a,b)=>WEIGHTS[b]-WEIGHTS[a])){const f=r.f[key], row=el("div","factor"+(f?"":" na"));
+  const W=weightsOf(S.weights);
+  for(const key of Object.keys(WEIGHTS).sort((a,b)=>W[b]-W[a])){if(!W[key])continue;const f=r.f[key], row=el("div","factor"+(f?"":" na"));
     const bar=el("div","fb"), fill=el("i"); fill.style.width=(f?Math.round(f.s*100):0)+"%"; bar.appendChild(fill);
-    row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*WEIGHTS[key])} of ${WEIGHTS[key]}`:"no data"),bar,
+    row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*W[key])} of ${W[key]}`:"no data"),bar,
       el("p","why",f?f.why:key==="local"?"No report yet from you or from members near this spot. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
     fb.appendChild(row)}
   $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${B(WEATHER_ONLY_CAP,r).toFixed(1)} birds a gun here. Add what you are seeing below to unlock the top of the scale.`;
@@ -160,10 +161,12 @@ function fogTable(rows){const t=$("fogObs"); t.textContent="";
     [s.name,Math.round(s.mi),s.elevFt!=null?s.elevFt.toLocaleString()+" ft":"",s.visMi==null?"":s.visMi>=9.5?"10+ mi":(s.visMi<1?s.visMi.toFixed(2):s.visMi.toFixed(1))+" mi",
      s.ceil==null?"none":s.ceil.toLocaleString()+" ft",s.tempF!=null?s.tempF+"°F":""].forEach(v=>tr.appendChild(el("td",null,v)));
     tr.title=`${s.id}: ${s.text}, ${fmtTime(s.at,RES&&RES.tz)}`; t.appendChild(tr)}}
-// Cameras near the spot: Caltrans highway cameras (California) and USGS river cameras (whole country).
+// Cameras near the spot: Caltrans highway cameras and ALERTCalifornia fire lookout cameras (California), USGS river cameras (whole country).
+// ALERTCalifornia (UC San Diego) allows non-commercial use with credit: the credit line below must stay, and the source needs
+// their permission before this app charges money.
 // The two camera lists are pulled once per visit. The nearest few are worked out for whichever spot is showing and rechecked once a day.
 const inCA=(lat,lon)=>lat>32.4&&lat<42.1&&lon>-124.6&&lon<-114;
-const CAMLIST={ct:null,usgs:null};
+const CAMLIST={ct:null,usgs:null,alert:null};
 function camsCaltrans(){return CAMLIST.ct||(CAMLIST.ct=(async()=>{const all=[];
   await Promise.all(Array.from({length:12},(_,i)=>i+1).map(async d=>{const dd=String(d).padStart(2,"0");
     try{const j=await getJSON(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${dd}.json`,20000);
@@ -176,23 +179,35 @@ function camsUsgs(){return CAMLIST.usgs||(CAMLIST.usgs=(async()=>{
     const lat=+x.lat, lon=+x.lng; if(!isFinite(lat)||!isFinite(lon))continue;
     all.push({src:"usgs",lat,lon,name:x.camName||x.camId,url:x.smallDir+x.camId+"_newest.jpg",page:"https://apps.usgs.gov/hivis/camera/"+encodeURIComponent(x.camId)})}
   if(!all.length)throw new Error("no camera list"); return all})().catch(e=>{CAMLIST.usgs=null;throw e}))}
+function camsAlert(){return CAMLIST.alert||(CAMLIST.alert=(async()=>{
+  const j=await getJSON("https://cameras.alertcalifornia.org/public-camera-data/all_cameras-v3.json",20000), all=[], nowS=Date.now()/1000;
+  for(const x of (j&&j.features)||[]){const p=x.properties||{}, g=x.geometry&&x.geometry.coordinates, id=p.stream_ids&&p.stream_ids[0];
+    if(!g||!id||!/^[\w-]+$/.test(id)||!p.last_frame_ts||nowS-p.last_frame_ts>3600)continue; // skip cameras with no picture in the last hour
+    const lat=+g[1], lon=+g[0]; if(!isFinite(lat)||!isFinite(lon))continue;
+    all.push({src:"alert",lat,lon,name:p.name||id,url:"https://cameras.alertcalifornia.org/public-camera-data/"+id+"/latest-frame.jpg",page:"https://cameras.alertcalifornia.org/?id="+id})}
+  if(!all.length)throw new Error("no camera list"); return all})().catch(e=>{CAMLIST.alert=null;throw e}))}
 async function fogCams(sp,fresh){
   S.cams=S.cams||{}; const c=S.cams[sp.id];
-  if(fresh)CAMLIST.ct=CAMLIST.usgs=null; // Check cameras again pulls both lists new
-  if(!fresh&&c&&c.v===2&&c.lat===sp.lat&&c.lon===sp.lon&&Date.now()-c.at<864e5)return c.list;
-  const ca=inCA(sp.lat,sp.lon), [ct,us]=await Promise.allSettled([ca?camsCaltrans():Promise.resolve([]),camsUsgs()]);
-  if(ct.status!=="fulfilled"&&us.status!=="fulfilled")throw new Error("no camera list");
-  const list=[...(ct.status==="fulfilled"?nearest(ct.value,sp.lat,sp.lon,3,30):[]),...(us.status==="fulfilled"?nearest(us.value,sp.lat,sp.lon,2,40):[])];
-  if(ct.status==="fulfilled"&&us.status==="fulfilled"){S.cams[sp.id]={v:2,lat:sp.lat,lon:sp.lon,at:Date.now(),list};persist()} // a half answer is not kept, so the next look tries again
+  if(fresh)CAMLIST.ct=CAMLIST.usgs=CAMLIST.alert=null; // Check cameras again pulls both lists new
+  if(!fresh&&c&&c.v===3&&c.lat===sp.lat&&c.lon===sp.lon&&Date.now()-c.at<864e5)return c.list;
+  const ca=inCA(sp.lat,sp.lon), [ct,us,al]=await Promise.allSettled([ca?camsCaltrans():Promise.resolve([]),camsUsgs(),ca?camsAlert():Promise.resolve([])]), ok=r=>r.status==="fulfilled";
+  if(!ok(ct)&&!ok(us)&&!ok(al))throw new Error("no camera list");
+  // Lookout cameras first: they sit on high ground and look across the country around the spot, which is the fog view.
+  const list=[...(ok(al)?nearest(al.value,sp.lat,sp.lon,4,30):[]),...(ok(ct)?nearest(ct.value,sp.lat,sp.lon,3,30):[]),...(ok(us)?nearest(us.value,sp.lat,sp.lon,2,40):[])];
+  if(ok(ct)&&ok(us)&&ok(al)){S.cams[sp.id]={v:3,lat:sp.lat,lon:sp.lon,at:Date.now(),list};persist()} // a half answer is not kept, so the next look tries again
   return list}
+const CAMSRC={alert:["lookout camera","ALERTCalifornia lookout camera "],usgs:["river camera","USGS river camera "],ct:["","Caltrans camera "]};
 function fogCamsShow(sp,list,err){const box=$("cams"), ca=inCA(sp.lat,sp.lon); box.textContent=""; $("camsBox").hidden=false; $("camAgain").hidden=false;
   if(err){$("camCap").textContent="The camera lists did not load. Check your signal, then tap Check cameras again.";return}
-  if(!list.length){$("camCap").textContent=ca?"No Caltrans highway camera within 30 miles and no USGS river camera within 40 miles of this spot.":"No USGS river camera within 40 miles of this spot. Highway cameras are California only so far.";return}
-  for(const c of list){const f=el("figure"), im=el("img"), a=el("a",null,"open"), us=c.src==="usgs";im.alt=(us?"USGS river camera ":"Caltrans camera ")+c.name;im.loading="lazy";im.src=c.url+"?t="+Math.floor(Date.now()/6e4);
+  if(!list.length){$("camCap").textContent=ca?"No lookout or Caltrans highway camera within 30 miles and no USGS river camera within 40 miles of this spot.":"No USGS river camera within 40 miles of this spot. Highway and lookout cameras are California only so far.";return}
+  for(const c of list){const f=el("figure"), im=el("img"), a=el("a",null,"open"), k=CAMSRC[c.src]||CAMSRC.ct;im.alt=k[1]+c.name;im.loading="lazy";im.src=c.url+"?t="+Math.floor(Date.now()/6e4);
     im.onerror=()=>{f.hidden=true}; a.href=c.page||c.url; a.target="_blank"; a.rel="noopener";
-    const cap=el("figcaption",null,`${c.name}${us?" (river camera)":""}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
-  const hasCt=list.some(c=>c.src!=="usgs"), hasUs=list.some(c=>c.src==="usgs");
-  $("camCap").textContent=(hasCt&&hasUs?"Caltrans highway cameras and USGS river cameras.":hasCt?"Caltrans highway cameras, refreshed every few minutes.":"USGS river cameras, a new picture every 15 to 60 minutes.")+" Dark before first light."}
+    const cap=el("figcaption",null,`${c.name}${k[0]?" ("+k[0]+")":""}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
+  const has=k=>list.some(c=>(c.src||"ct")===k), parts=[];
+  if(has("alert"))parts.push("Lookout cameras: ALERTCalifornia | UC San Diego. They pan and zoom, so the view changes.");
+  if(has("ct"))parts.push("Highway cameras: Caltrans.");
+  if(has("usgs"))parts.push("River cameras: U.S. Geological Survey.");
+  $("camCap").textContent=parts.join(" ")+" Dark before first light."}
 function camsRun(sp,fresh){const key=sp.id+":"+sp.lat+","+sp.lon, live=()=>{const now=spot();return !!now&&now.id+":"+now.lat+","+now.lon===key};
   $("camsBox").hidden=false; $("cams").textContent=""; $("camAgain").hidden=true; $("camCap").textContent=`Checking cameras near ${sp.name}...`;
   return fogCams(sp,fresh).then(l=>{if(live())fogCamsShow(sp,l)}).catch(()=>{if(live())fogCamsShow(sp,[],true)})}
@@ -217,6 +232,20 @@ async function fogRun(force){
       camsRun(sp)]);
   }finally{if(live())FOG.busy=false}
 }
+
+// ---------- your own numbers for each factor (How tab) ----------
+// Stock points stay the default. A hunter's own numbers are kept on the phone and apply to every spot.
+let WT_TIMER=null;
+function renderWeights(){const W=weightsOf(S.weights), own=!isDefaultWeights(S.weights);
+  for(const i of document.querySelectorAll("input.wt")){if(document.activeElement!==i)i.value=W[i.dataset.k];i.max=WEIGHT_MAX}
+  $("wtReset").hidden=!own;
+  $("wtMsg").textContent=own?"You are using your own numbers. Stock numbers: "+Object.keys(WEIGHTS).map(k=>WEIGHTS[k]).sort((a,b)=>b-a).join(", ")+".":"These are the stock numbers. Change any of them and every spot is rescored your way. Saved on this phone."}
+function weightsChanged(){const w={}; for(const i of document.querySelectorAll("input.wt"))w[i.dataset.k]=i.value;
+  const W=weightsOf(w); S.weights=isDefaultWeights(W)?null:W; persist(); renderWeights();
+  clearTimeout(WT_TIMER); WT_TIMER=setTimeout(()=>{if(spot()){RES=null;run()}},600)}
+for(const i of document.querySelectorAll("input.wt")){i.onchange=weightsChanged}
+$("wtReset").onclick=()=>{S.weights=null;persist();for(const i of document.querySelectorAll("input.wt"))i.blur();renderWeights();if(spot()){RES=null;run()}};
+renderWeights();
 
 // ---------- tabs ----------
 function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
