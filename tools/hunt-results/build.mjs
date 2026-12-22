@@ -40,7 +40,7 @@ let through=""; for(const id in rows){rows[id].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0
 const total=Object.values(rows).reduce((n,a)=>n+a.length,0);
 if(total<3000)throw new Error("Only "+total+" rows read; refusing to overwrite the data file");
 const data={source:"California Department of Fish and Wildlife, Waterfowl Hunt Results",sourceUrl:PAGE,through,firstSeason:FIRST_SEASON,
-  areas:AREAS.filter(a=>rows[a.id]).map(a=>({id:a.id,name:a.name,ask:a.ask||[a.name.toLowerCase().replace(/\(.*?\)|,/g,"").trim()]})),groups:GROUPS,rows};
+  areas:AREAS.filter(a=>rows[a.id]).map(a=>({id:a.id,name:a.name,...(a.at?{at:a.at}:{}),ask:a.ask||[a.name.toLowerCase().replace(/\(.*?\)|,/g,"").trim()]})),groups:GROUPS,rows};
 fs.mkdirSync(path.dirname(out),{recursive:true});
 fs.writeFileSync(out,JSON.stringify(data).replace(/"rows":\{/,'"rows":{\n').replace(/\]\],"/g,']],\n"')+"\n");
 console.log(`${total} shoot days, ${Object.keys(rows).length} areas, through ${through}. ${docs.length} files, ${conflicts} conflicting repeats, ${badLines} unreadable lines.`);

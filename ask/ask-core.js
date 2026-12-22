@@ -128,6 +128,27 @@ function help(data){
     "Try: \"Yolo last Saturday\", \"best refuge last weekend\", \"Gray Lodge this season\", \"Delevan vs Colusa 12/12\".\n"+
     "Areas: "+data.areas.map(a=>a.name).join(", ")+".";
 }
-const api={answer,findWhen,findAreas,seasonOf};
+
+// ---- Tallies for the app's Refuges tab: every area's shoot days in a stretch, optionally only those near a point.
+const weekStart=s=>add(s,-((D(s).getUTCDay()+6)%7)); // weeks run Monday to Sunday so a weekend stays together
+function miles(lat1,lon1,lat2,lon2){const r=Math.PI/180, a=Math.sin((lat2-lat1)*r/2)**2+Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin((lon2-lon1)*r/2)**2;return 3958.8*2*Math.asin(Math.sqrt(a))}
+// opts: {lat,lon,radius} keeps areas within radius miles (areas with no position are left out); sort "best" | "near" | "name".
+function tally(data,from,to,opts){
+  opts=opts||{}; const near=opts.lat!=null&&opts.lon!=null, dates=new Set(), areas=[];
+  for(const a of data.areas){
+    const dist=near&&a.at?miles(opts.lat,opts.lon,a.at[0],a.at[1]):null;
+    if(near&&opts.radius&&(dist==null||dist>opts.radius))continue;
+    const days=(data.rows[a.id]||[]).filter(r=>r[0]>=from&&r[0]<=to).map(r=>({date:r[0],hunters:r[1],ducks:r[2],geese:r[3],avg:avg(r),birds:birds([r[4],r[5]]),kind:r[6]||""}));
+    for(const d of days)dates.add(d.date);
+    const h=days.reduce((n,d)=>n+d.hunters,0), b=days.reduce((n,d)=>n+d.ducks+d.geese,0);
+    areas.push({id:a.id,name:a.name,dist,days,hunters:h,birds:b,avg:h?b/h:0});
+  }
+  const withData=areas.filter(a=>a.days.length), sort=opts.sort||"best";
+  withData.sort(sort==="name"?(x,y)=>x.name.localeCompare(y.name):sort==="near"&&near?(x,y)=>(x.dist==null?1e9:x.dist)-(y.dist==null?1e9:y.dist):(x,y)=>(y.hunters>0)-(x.hunters>0)||y.avg-x.avg);
+  const h=withData.reduce((n,a)=>n+a.hunters,0), b=withData.reduce((n,a)=>n+a.birds,0);
+  return {from,to,dates:[...dates].sort(),areas:withData,inRange:areas.length,hunters:h,birds:b,avg:h?b/h:0,posted:from<=data.through};
+}
+function shootDays(data){const s=new Set();for(const id in data.rows)for(const r of data.rows[id])s.add(r[0]);return [...s].sort()} // every day any area reported
+const api={answer,findWhen,findAreas,seasonOf,weekStart,miles,tally,shootDays,add,nice};
 if(typeof module==="object"&&module.exports)module.exports=api; else root.AskCore=api;
 })(typeof self!=="undefined"?self:this);

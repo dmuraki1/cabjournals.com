@@ -59,3 +59,24 @@ ok("page text can not inject markup (answers are plain text of known fields)",()
     assert.strictEqual(areaId("Honey Lake - Dakin"),"honey-lake-dakin");assert.strictEqual(areaId("Nowhere"),null)});
   console.log(n+" checks passed");
 })().catch(e=>{console.error(e);process.exit(1)});
+
+// ---- Refuges tab tallies
+(()=>{const C=require("../ask/ask-core.js");
+  ok("weeks run Monday to Sunday",()=>{assert.strictEqual(C.weekStart("2026-12-23"),"2026-12-21");assert.strictEqual(C.weekStart("2026-12-27"),"2026-12-21");
+    assert.strictEqual(C.weekStart("2026-12-21"),"2026-12-21");assert.strictEqual(C.weekStart("2026-12-20"),"2026-12-14");assert.strictEqual(C.weekStart("2027-01-01"),"2026-12-28")});
+  ok("week tally keeps Wed, Sat and Sun together and adds up",()=>{const t=C.tally(data,"2026-12-07","2026-12-13");
+    assert.deepStrictEqual(t.dates,["2026-12-09","2026-12-12","2026-12-13"]);
+    const y=t.areas.find(a=>a.id==="yolo");assert.deepStrictEqual(y.days.map(d=>[d.date,d.hunters,d.ducks,d.geese]),[["2026-12-09",146,233,6],["2026-12-12",188,539,4],["2026-12-13",114,164,0]]);
+    assert.strictEqual(y.hunters,448);assert.strictEqual(y.birds,946);assert.strictEqual(y.avg.toFixed(1),"2.1");assert.strictEqual(y.days[1].birds,"shoveler, then green-winged teal");
+    assert.ok(t.areas.every((a,i)=>!i||!a.hunters||t.areas[i-1].avg>=a.avg),"best first")});
+  ok("one day tally",()=>{const t=C.tally(data,"2026-12-12","2026-12-12",{sort:"name"});assert.ok(t.areas.length>25&&t.areas.every(a=>a.days.length===1));assert.strictEqual(t.areas[0].name,"Butte Valley")});
+  ok("within 100 miles of a point (Sacramento city used as the sample point)",()=>{
+    assert.ok(Math.abs(C.miles(38.58,-121.49,39.33,-121.83)-55)<4);
+    const t=C.tally(data,"2026-12-07","2026-12-13",{lat:38.58,lon:-121.49,radius:100,sort:"near"}), ids=t.areas.map(a=>a.id);
+    assert.strictEqual(ids[0],"yolo");for(const id of ["gray-lodge","sacramento","delevan","colusa","sutter","grizzly-island","little-dry-creek"])assert.ok(ids.includes(id),id);
+    for(const id of ["wister","kern","mendota","ash-creek","west-family"])assert.ok(!ids.includes(id),id);
+    assert.ok(t.areas.every(a=>a.dist<=100)&&t.areas.every((a,i)=>!i||t.areas[i-1].dist<=a.dist))});
+  ok("a week not posted yet is empty and says so",()=>{const t=C.tally(data,"2026-12-21","2026-12-27");assert.strictEqual(t.areas.length,0);assert.strictEqual(t.posted,false)});
+  ok("every area but one has a position, all inside California",()=>{const no=live.areas.filter(a=>!a.at).map(a=>a.id);assert.deepStrictEqual(no,["west-family"]);
+    for(const a of live.areas)if(a.at)assert.ok(a.at[0]>32.5&&a.at[0]<42.1&&a.at[1]>-124.5&&a.at[1]<-114,a.id)});
+})();

@@ -177,6 +177,24 @@
     </div>
   </section>
 
+  <!-- Refuges: check station tallies for every shoot day -->
+  <section id="v-refuges" class="view" hidden>
+    <div class="panel">
+      <h2>Refuge tallies</h2>
+      <p class="muted">What every California refuge and wildlife area shot, by shoot day, from the state's check station counts.</p>
+      <div class="seg" role="group" aria-label="View"><button type="button" id="rfWeek" aria-pressed="true">Week</button><button type="button" id="rfDay" aria-pressed="false">One day</button></div>
+      <div class="rfnav"><button type="button" class="btn ghost" id="rfPrev" aria-label="Earlier">&lsaquo;</button><b id="rfLabel" aria-live="polite"></b><button type="button" class="btn ghost" id="rfNext" aria-label="Later">&rsaquo;</button></div>
+      <div class="grid">
+        <label for="rfDate">Jump to a date<input id="rfDate" type="date"></label>
+        <label for="rfNear">Which areas<select id="rfNear"></select></label>
+        <label for="rfSort">Order<select id="rfSort"><option value="best">Best shoot first</option><option value="near">Closest first</option><option value="name">A to Z</option></select></label>
+      </div>
+      <p id="rfMsg" class="small muted" role="status"></p>
+    </div>
+    <div id="rfList" class="rflist"></div>
+    <p class="small muted">Source: <a href="https://wildlife.ca.gov/Hunting/Waterfowl" target="_blank" rel="noopener">California Department of Fish and Wildlife hunt results</a>. New shoot days load here on their own within a day of the state posting them, usually twice a week. Distances are from your spot to the area, figured on this phone.</p>
+  </section>
+
   <!-- Birds: members -->
   <section id="v-birds" class="view" hidden>
     <div class="panel" id="memP" hidden>
@@ -259,6 +277,7 @@
     <button type="button" data-v="spots">Spot</button>
     <button type="button" data-v="log">Log</button>
     <button type="button" data-v="birds">Birds</button>
+    <button type="button" data-v="refuges">Refuges</button>
     <button type="button" data-v="how">How</button>
   </div>
 </nav>
@@ -267,6 +286,7 @@
 <script src="core.js"></script>
 <script src="feeds.js"></script>
 <script src="app.js"></script>
+<script src="refuges.js"></script>
 <script src="members.js"></script>
 <script src="/ask/ask.js" defer></script>
 </body>

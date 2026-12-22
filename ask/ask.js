@@ -47,7 +47,7 @@ function load(){
 function init(){
   const st=el("style");st.textContent=css;document.head.appendChild(st);
   const up=!!document.querySelector("nav.tabs"); // the hunt app has a tab bar along the bottom: sit above it
-  const btn=el("button","cabask-btn"+(up?" up":""),"Ask about a shoot day");btn.type="button";btn.setAttribute("aria-haspopup","dialog");
+  const btn=el("button","cabask-btn"+(up?" up":""),up?"Ask":"Ask about a shoot day");btn.type="button";btn.setAttribute("aria-haspopup","dialog");
   const box=el("section","cabask"+(up?" up":""));box.hidden=true;box.setAttribute("role","dialog");box.setAttribute("aria-label","Ask about refuge shoot days");
   const head=el("div","cabask-head");head.appendChild(el("b",null,"Refuge shoot days"));
   const x=el("button",null,"\u00d7");x.type="button";x.setAttribute("aria-label","Close");head.appendChild(x);
