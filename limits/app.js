@@ -201,7 +201,17 @@ function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
   window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
-$("spotBtn").onclick=()=>show("spots"); $("startBtn").onclick=()=>show("spots");
+// Header dropdown: every saved spot, one tap to switch. With no saved spots it goes straight to the map.
+function spotMenu(open){const m=$("spotMenu"), b=$("spotBtn"); if(open&&!S.spots.length){show("spots");return}
+  m.hidden=!open; b.setAttribute("aria-expanded",open?"true":"false"); if(!open)return; m.textContent="";
+  for(const s of S.spots){const on=s.id===S.active, it=el("button",on?"on":null,s.name); it.type="button"; if(on)it.appendChild(el("small",null,"Showing now"));
+    it.onclick=()=>{spotMenu(false);if(on){show("forecast");return}S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
+    m.appendChild(it)}
+  const add=el("button","add","Add or change a spot"); add.type="button"; add.onclick=()=>{spotMenu(false);show("spots")}; m.appendChild(add)}
+$("spotBtn").onclick=e=>{e.stopPropagation();spotMenu($("spotMenu").hidden)};
+document.addEventListener("pointerdown",e=>{if(!$("spotMenu").hidden&&!$("spotMenu").contains(e.target)&&!$("spotBtn").contains(e.target))spotMenu(false)},true); // capture: the map swallows taps
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("spotMenu").hidden){spotMenu(false);$("spotBtn").focus()}});
+$("startBtn").onclick=()=>show("spots");
 
 // ---------- spots and map ----------
 let MAP=null, PIN=null, PICK=null, SAT=null, STREET=null, satOn=true;

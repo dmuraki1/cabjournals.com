@@ -206,7 +206,17 @@ for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.da
 // The Wind right now block opens the wind map with the next 12 hours at the spot.
 const openWind=()=>{if(!spot()||typeof wxRun!=="function")return; if(typeof WX!=="undefined")WX.mode="wind"; show("map")};
 $("nowP").onclick=openWind; $("nowP").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openWind()}};
-$("spotBtn").onclick=()=>show("spots"); $("startBtn").onclick=()=>show("spots");
+// Header dropdown: every saved spot, one tap to switch. With no saved spots it goes straight to the map.
+function spotMenu(open){const m=$("spotMenu"), b=$("spotBtn"); if(open&&!S.spots.length){show("spots");return}
+  m.hidden=!open; b.setAttribute("aria-expanded",open?"true":"false"); if(!open)return; m.textContent="";
+  for(const s of S.spots){const on=s.id===S.active, it=el("button",on?"on":null,s.name); it.type="button"; if(on)it.appendChild(el("small",null,"Showing now"));
+    it.onclick=()=>{spotMenu(false);if(on){show("forecast");return}S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
+    m.appendChild(it)}
+  const add=el("button","add","Add or change a spot"); add.type="button"; add.onclick=()=>{spotMenu(false);show("spots")}; m.appendChild(add)}
+$("spotBtn").onclick=e=>{e.stopPropagation();spotMenu($("spotMenu").hidden)};
+document.addEventListener("pointerdown",e=>{if(!$("spotMenu").hidden&&!$("spotMenu").contains(e.target)&&!$("spotBtn").contains(e.target))spotMenu(false)},true); // capture: the map swallows taps
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("spotMenu").hidden){spotMenu(false);$("spotBtn").focus()}});
+$("startBtn").onclick=()=>show("spots");
 
 // ---------- spots and map ----------
 let MAP=null, PIN=null, PICK=null, SAT=null, STREET=null, satOn=true;
