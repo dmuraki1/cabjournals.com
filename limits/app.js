@@ -23,7 +23,7 @@ const setHash=()=>{try{const sp=S.spots.find(s=>s.id===S.active), h=spotHash(sp)
   if(!sp){sp={id:"s"+Date.now().toString(36),name:name.slice(0,60),lat,lon};S.spots.push(sp)}
   S.active=sp.id;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}})();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()};
+const persist=()=>{try{if(typeof stampChanges==="function")stampChanges()}catch(e){};try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()}; // stampChanges (members.js) notes what changed, for the account copy
 const spot=()=>S.spots.find(s=>s.id===S.active)||null;
 const todayIn=tz=>{try{return new Date().toLocaleDateString("en-CA",tz?{timeZone:tz}:undefined)}catch(e){return new Date().toLocaleDateString("en-CA")}};
 const fmtTime=(d,tz)=>{try{return new Date(d).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit",timeZone:tz||undefined})}catch(e){return ""}};

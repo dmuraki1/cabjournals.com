@@ -20,7 +20,7 @@ jobs:
       - name: Phone build tests (alerts, background check without Intl)
         run: npm test
       - name: Bird report pool tests
-        run: node ../limits/tests/pool-test.js && node ../limits/tests/numbers-test.js
+        run: node ../limits/tests/pool-test.js && node ../limits/tests/numbers-test.js && node ../limits/tests/sync-test.js
   android:
     needs: test
     runs-on: ubuntu-latest

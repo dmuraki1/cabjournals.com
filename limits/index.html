@@ -37,7 +37,7 @@
       <p>Wind comes straight from the National Weather Service forecast for that exact spot.</p>
       <button class="btn" id="startBtn" type="button">Pick your spot</button>
       <div id="backBox" class="backbox">
-        <p class="small muted">Saved spots before and they are gone? A phone keeps them per browser, so a new browser, a link opened inside another app, or a phone that cleared its storage starts empty. Sign in and the spots on your account come back.</p>
+        <p class="small muted">Saved spots before and they are gone? A phone keeps them per browser, so a new browser, a link opened inside another app, or a phone that cleared its storage starts empty. Sign in and the spots and hunt log on your account come back.</p>
         <button class="btn ghost" id="backBtn" type="button">Sign in to get my spots back</button>
       </div>
     </div>
@@ -178,6 +178,8 @@
     </div>
     <div class="panel">
       <p id="lgSum" class="muted"></p>
+      <p id="logNote" class="small muted"></p>
+      <button class="btn ghost" id="logKeep" type="button" hidden>Sign in to keep my hunt log</button>
       <div class="tbl"><table id="lgTable"></table></div>
     </div>
   </section>
@@ -216,7 +218,7 @@
     <div class="panel">
       <h2>Your account</h2>
       <div id="acOut">
-        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password. Signing in also keeps your saved spots on your account, so they come back on any phone or browser.</p>
+        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password. Signing in also keeps your saved spots, hunt log, bird reports and settings on your account, so they come back on any phone or browser.</p>
         <label for="acEmail">Email<input id="acEmail" type="email" autocomplete="email" inputmode="email"></label>
         <div class="row"><button class="btn" id="acSend" type="button">Email me a code</button></div>
         <div id="acCodeRow" class="row" hidden>
@@ -232,8 +234,8 @@
           <button class="btn ghost" id="acSaveName" type="button">Save</button>
         </div>
         <p id="acNameMsg" class="small muted"></p>
-        <label class="chk"><input id="acPhone" type="checkbox"> Keep my spots on this phone only</label>
-        <p id="acPhoneMsg" class="small muted">Off: your spots are saved to your account, private to you, so they come back on any phone you sign in on. Nobody else can see them and they are never used in member reports.</p>
+        <label class="chk"><input id="acPhone" type="checkbox"> Keep my spots and hunt log on this phone only</label>
+        <p id="acPhoneMsg" class="small muted">Off: your spots, hunt log, bird reports and settings are saved to your account, private to you, so they come back on any phone you sign in on. Nobody else can see them and they are never used in member reports.</p>
         <h3>Your shared hunts</h3>
         <ul id="acHunts" class="list"></ul>
         <div class="row">

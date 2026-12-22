@@ -409,4 +409,21 @@ function morningAlerts(spots,nowMs,opt){
       body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon${b>=lim-1?", limit possible":""}.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
   return {alerts:out,cancel};
 }
-if(typeof module!=="undefined")module.exports={weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// ---------- keeping the hunt log and settings on the account ----------
+// Two copies of one spot's data (this phone's and the account's) are merged, never overwritten, so an empty new browser
+// can't wipe the account and a phone that was offline can't lose its hunts.
+// One copy: {log:[entries], t:{date:ms changed}, del:{date:ms deleted}, prefs, prefsAt:ms, rep, repAt:ms}.
+// Log: each hunt day stands on its own. The later change wins; a delete wins only over an older copy of that day.
+// Settings and the bird report: the later change wins; with no times on either side, a copy that has one beats a copy that has none.
+const TOMB_MS=400*864e5;
+function mergeLog(a,b,now){a=a||{};b=b||{}; const del={}, pick={}, t={}, log=[];
+  for(const src of [a.del||{},b.del||{}])for(const d in src)if(!(del[d]>=src[d]))del[d]=src[d];
+  for(const src of [a,b])for(const e of src.log||[]){if(!e||!e.date)continue;const st=(src.t||{})[e.date]||0;if(!pick[e.date]||st>pick[e.date].st)pick[e.date]={e,st}}
+  for(const d in pick){if((del[d]||0)>pick[d].st)continue; log.push(pick[d].e); if(pick[d].st)t[d]=pick[d].st; delete del[d]}
+  if(now)for(const d in del)if(now-del[d]>TOMB_MS)delete del[d];
+  log.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0); return {log,t,del}}
+function mergeSpotState(a,b,now){const o=mergeLog(a,b,now);
+  for(const k of ["prefs","rep"]){const ka=k+"At", sa=(a&&a[ka])||0, sb=(b&&b[ka])||0, va=a&&a[k]!=null?a[k]:null, vb=b&&b[k]!=null?b[k]:null;
+    o[k]=sb>sa||(sb===sa&&va==null)?vb:va; o[ka]=Math.max(sa,sb)}
+  return o}
+if(typeof module!=="undefined")module.exports={mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
