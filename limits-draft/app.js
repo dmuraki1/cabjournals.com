@@ -160,28 +160,48 @@ function fogTable(rows){const t=$("fogObs"); t.textContent="";
     [s.name,Math.round(s.mi),s.elevFt!=null?s.elevFt.toLocaleString()+" ft":"",s.visMi==null?"":s.visMi>=9.5?"10+ mi":(s.visMi<1?s.visMi.toFixed(2):s.visMi.toFixed(1))+" mi",
      s.ceil==null?"none":s.ceil.toLocaleString()+" ft",s.tempF!=null?s.tempF+"°F":""].forEach(v=>tr.appendChild(el("td",null,v)));
     tr.title=`${s.id}: ${s.text}, ${fmtTime(s.at,RES&&RES.tz)}`; t.appendChild(tr)}}
-// Caltrans cameras (California only). The nearest few are found once per spot and kept on the phone for a week.
+// Cameras near the spot: Caltrans highway cameras (California) and USGS river cameras (whole country).
+// The two camera lists are pulled once per visit. The nearest few are worked out for whichever spot is showing and rechecked once a day.
 const inCA=(lat,lon)=>lat>32.4&&lat<42.1&&lon>-124.6&&lon<-114;
-async function fogCams(sp){
-  S.cams=S.cams||{}; const c=S.cams[sp.id];
-  if(c&&c.lat===sp.lat&&c.lon===sp.lon&&Date.now()-c.at<7*864e5)return c.list;
-  const all=[]; await Promise.all(Array.from({length:12},(_,i)=>i+1).map(async d=>{const dd=String(d).padStart(2,"0");
+const CAMLIST={ct:null,usgs:null};
+function camsCaltrans(){return CAMLIST.ct||(CAMLIST.ct=(async()=>{const all=[];
+  await Promise.all(Array.from({length:12},(_,i)=>i+1).map(async d=>{const dd=String(d).padStart(2,"0");
     try{const j=await getJSON(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${dd}.json`,20000);
       for(const r of j.data||[]){const x=r.cctv;if(!x||x.inService!=="true")continue;const u=x.imageData&&x.imageData.static&&x.imageData.static.currentImageURL;
-        if(!u||!/^https?:/.test(u))continue;all.push({lat:+x.location.latitude,lon:+x.location.longitude,name:x.location.locationName,url:u.replace(/^http:/,"https:")})}}catch(e){}}));
-  if(!all.length)throw new Error("no camera list");
-  const list=nearest(all,sp.lat,sp.lon,3,30); S.cams[sp.id]={lat:sp.lat,lon:sp.lon,at:Date.now(),list}; persist(); return list}
-function fogCamsShow(list,err){const box=$("cams"); box.textContent=""; $("camsBox").hidden=false;
-  if(err){$("camCap").textContent="Caltrans cameras did not load. Try QuickMap below.";return}
-  if(!list.length){$("camCap").textContent="No Caltrans camera within 30 miles of your spot.";return}
-  for(const c of list){const f=el("figure"), im=el("img"), a=el("a",null,"open");im.alt="Caltrans camera "+c.name;im.loading="lazy";im.src=c.url+"?t="+Math.floor(Date.now()/6e4);
-    im.onerror=()=>{f.hidden=true}; a.href=c.url; a.target="_blank"; a.rel="noopener";
-    const cap=el("figcaption",null,`${c.name}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
-  $("camCap").textContent="Caltrans highway cameras, refreshed every few minutes. Dark before first light."}
+        if(!u||!/^https?:/.test(u))continue;all.push({src:"ct",lat:+x.location.latitude,lon:+x.location.longitude,name:x.location.locationName,url:u.replace(/^http:/,"https:")})}}catch(e){}}));
+  if(!all.length)throw new Error("no camera list"); return all})().catch(e=>{CAMLIST.ct=null;throw e}))}
+function camsUsgs(){return CAMLIST.usgs||(CAMLIST.usgs=(async()=>{
+  const j=await getJSON("https://api.waterdata.usgs.gov/nims/v0/cameras?returnFields=camId,camName,lat,lng,hideCam,newestImageDT,smallDir",20000), all=[];
+  for(const x of j||[]){if(!x||x.hideCam||!x.camId||!/^https:/.test(x.smallDir||"")||!x.newestImageDT||Date.now()-new Date(x.newestImageDT)>864e5)continue; // skip cameras with no picture in the last day
+    const lat=+x.lat, lon=+x.lng; if(!isFinite(lat)||!isFinite(lon))continue;
+    all.push({src:"usgs",lat,lon,name:x.camName||x.camId,url:x.smallDir+x.camId+"_newest.jpg",page:"https://apps.usgs.gov/hivis/camera/"+encodeURIComponent(x.camId)})}
+  if(!all.length)throw new Error("no camera list"); return all})().catch(e=>{CAMLIST.usgs=null;throw e}))}
+async function fogCams(sp,fresh){
+  S.cams=S.cams||{}; const c=S.cams[sp.id];
+  if(fresh)CAMLIST.ct=CAMLIST.usgs=null; // Check cameras again pulls both lists new
+  if(!fresh&&c&&c.v===2&&c.lat===sp.lat&&c.lon===sp.lon&&Date.now()-c.at<864e5)return c.list;
+  const ca=inCA(sp.lat,sp.lon), [ct,us]=await Promise.allSettled([ca?camsCaltrans():Promise.resolve([]),camsUsgs()]);
+  if(ct.status!=="fulfilled"&&us.status!=="fulfilled")throw new Error("no camera list");
+  const list=[...(ct.status==="fulfilled"?nearest(ct.value,sp.lat,sp.lon,3,30):[]),...(us.status==="fulfilled"?nearest(us.value,sp.lat,sp.lon,2,40):[])];
+  if(ct.status==="fulfilled"&&us.status==="fulfilled"){S.cams[sp.id]={v:2,lat:sp.lat,lon:sp.lon,at:Date.now(),list};persist()} // a half answer is not kept, so the next look tries again
+  return list}
+function fogCamsShow(sp,list,err){const box=$("cams"), ca=inCA(sp.lat,sp.lon); box.textContent=""; $("camsBox").hidden=false; $("camAgain").hidden=false;
+  if(err){$("camCap").textContent="The camera lists did not load. Check your signal, then tap Check cameras again.";return}
+  if(!list.length){$("camCap").textContent=ca?"No Caltrans highway camera within 30 miles and no USGS river camera within 40 miles of this spot.":"No USGS river camera within 40 miles of this spot. Highway cameras are California only so far.";return}
+  for(const c of list){const f=el("figure"), im=el("img"), a=el("a",null,"open"), us=c.src==="usgs";im.alt=(us?"USGS river camera ":"Caltrans camera ")+c.name;im.loading="lazy";im.src=c.url+"?t="+Math.floor(Date.now()/6e4);
+    im.onerror=()=>{f.hidden=true}; a.href=c.page||c.url; a.target="_blank"; a.rel="noopener";
+    const cap=el("figcaption",null,`${c.name}${us?" (river camera)":""}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
+  const hasCt=list.some(c=>c.src!=="usgs"), hasUs=list.some(c=>c.src==="usgs");
+  $("camCap").textContent=(hasCt&&hasUs?"Caltrans highway cameras and USGS river cameras.":hasCt?"Caltrans highway cameras, refreshed every few minutes.":"USGS river cameras, a new picture every 15 to 60 minutes.")+" Dark before first light."}
+function camsRun(sp,fresh){const key=sp.id+":"+sp.lat+","+sp.lon, live=()=>{const now=spot();return !!now&&now.id+":"+now.lat+","+now.lon===key};
+  $("camsBox").hidden=false; $("cams").textContent=""; $("camAgain").hidden=true; $("camCap").textContent=`Checking cameras near ${sp.name}...`;
+  return fogCams(sp,fresh).then(l=>{if(live())fogCamsShow(sp,l)}).catch(()=>{if(live())fogCamsShow(sp,[],true)})}
+$("camAgain").onclick=()=>{const sp=spot();if(sp)camsRun(sp,true)};
 async function fogRun(force){
-  const sp=spot(); if(!sp||FOG.busy)return; const same=FOG.spot===sp.id+":"+sp.lat+","+sp.lon;
-  if(same&&!force&&Date.now()-FOG.at<8*6e4)return;
-  FOG.busy=true; FOG.spot=sp.id+":"+sp.lat+","+sp.lon; FOG.at=Date.now(); fogStop();
+  const sp=spot(); if(!sp)return; const key=sp.id+":"+sp.lat+","+sp.lon, same=FOG.spot===key;
+  if(same&&(FOG.busy||(!force&&Date.now()-FOG.at<8*6e4)))return;
+  const gen=FOG.gen=(FOG.gen||0)+1, live=()=>gen===FOG.gen; // a newer spot pick takes over; answers for the old spot are dropped
+  FOG.busy=true; FOG.spot=key; FOG.at=Date.now(); fogStop();
   const lat=sp.lat.toFixed(4), lon=sp.lon.toFixed(4), ss=starSector(sp.lat,sp.lon);
   $("fogLinks").innerHTML=""; const lk=(t,u)=>{const a=el("a",null,t);a.href=u;a.target="_blank";a.rel="noopener";$("fogLinks").appendChild(a)};
   lk("Live loop, about 10 min behind (NOAA)",`https://www.star.nesdis.noaa.gov/goes/sector_band.php?sat=${ss.sat}&sector=${ss.sec}&band=GEOCOLOR&length=24`);
@@ -190,12 +210,12 @@ async function fogRun(force){
   try{
     if(!same||!FOG.map){FOG.sat=goesSat(sp.lon); if(!fogMapInit(sp))return}
     $("fogTime").textContent="Finding the newest satellite picture..."; $("fogPlay").disabled=true;
-    const jobs=[latestFrame(FOG.sat,sp.lat,sp.lon).then(t=>{if(!t){$("fogTime").textContent="The satellite picture did not load. Check your signal and reopen the app.";return}
+    if(!same){$("fogObs").textContent="";$("fogSum").textContent="Checking the stations nearest "+sp.name+"..."}
+    await Promise.allSettled([latestFrame(FOG.sat,sp.lat,sp.lon).then(t=>{if(!live())return;if(!t){$("fogTime").textContent="The satellite picture did not load. Check your signal and reopen the app.";return}
         FOG.times=loopTimes(t,12); fogLayer(t); fogShow(t); $("fogPlay").disabled=false}),
-      fogStations(lat,lon).then(fogTable).catch(()=>{$("fogSum").textContent="Weather Service stations did not answer."})];
-    if(inCA(sp.lat,sp.lon))jobs.push(fogCams(sp).then(l=>fogCamsShow(l)).catch(()=>fogCamsShow([],true)));else $("camsBox").hidden=true;
-    await Promise.allSettled(jobs);
-  }finally{FOG.busy=false}
+      fogStations(lat,lon).then(r=>{if(live())fogTable(r)}).catch(()=>{if(live())$("fogSum").textContent="Weather Service stations did not answer."}),
+      camsRun(sp)]);
+  }finally{if(live())FOG.busy=false}
 }
 
 // ---------- tabs ----------
