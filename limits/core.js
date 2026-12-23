@@ -426,4 +426,18 @@ function mergeSpotState(a,b,now){const o=mergeLog(a,b,now);
   for(const k of ["prefs","rep"]){const ka=k+"At", sa=(a&&a[ka])||0, sb=(b&&b[ka])||0, va=a&&a[k]!=null?a[k]:null, vb=b&&b[k]!=null?b[k]:null;
     o[k]=sb>sa||(sb===sa&&va==null)?vb:va; o[ka]=Math.max(sa,sb)}
   return o}
-if(typeof module!=="undefined")module.exports={mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// ---------- account sign-up checks ----------
+const USER_RESERVED=["admin","cablimits","cab_limits","support","hunt","member","anonymous","moderator"];
+const normUser=u=>String(u||"").trim().toLowerCase();
+function usernameProblem(u){u=normUser(u);
+  if(u.length<3||u.length>20)return "Usernames are 3 to 20 characters.";
+  if(!/^[a-z0-9_]+$/.test(u))return "Use letters, numbers and _ only.";
+  if(USER_RESERVED.includes(u))return "That username is reserved. Pick another.";
+  return null}
+function passwordProblem(pw,u){pw=String(pw||"");
+  if(pw.length<8)return "Passwords are at least 8 characters.";
+  if(pw.length>72)return "Passwords are at most 72 characters.";
+  if(u&&normUser(u).length>=3&&pw.toLowerCase().includes(normUser(u)))return "Keep your username out of your password.";
+  if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
+  return null}
+if(typeof module!=="undefined")module.exports={usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

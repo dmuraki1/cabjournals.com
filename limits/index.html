@@ -218,17 +218,56 @@
     <div class="panel">
       <h2>Your account</h2>
       <div id="acOut">
-        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password. Signing in also keeps your saved spots, hunt log, bird reports and settings on your account, so they come back on any phone or browser.</p>
-        <label for="acEmail">Email<input id="acEmail" type="email" autocomplete="email" inputmode="email"></label>
-        <div class="row"><button class="btn" id="acSend" type="button">Email me a code</button></div>
-        <div id="acCodeRow" class="row" hidden>
-          <label class="grow" for="acCode">Code<input id="acCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
-          <button class="btn" id="acGo" type="button">Sign in</button>
+        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with your username and password. Signing in also keeps your saved spots, hunt log, bird reports and settings on your account, so they come back on any phone or browser.</p>
+        <div class="seg" role="tablist" aria-label="Account">
+          <button type="button" id="auInTab" role="tab" aria-selected="true">Sign in</button>
+          <button type="button" id="auUpTab" role="tab" aria-selected="false">Create account</button>
         </div>
+        <form id="auIn" class="auf" autocomplete="on" novalidate>
+          <label for="siUser">Username or email<input id="siUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+          <label for="siPass">Password<input id="siPass" type="password" autocomplete="current-password" maxlength="72"></label>
+          <div class="row"><button class="btn" id="siGo" type="submit">Sign in</button><button class="btn ghost" id="rsOpen" type="button">No password yet, or forgot it</button></div>
+          <div id="rsBox" hidden>
+            <p class="small">One time only: we email you a code, you pick a password, and from then on you sign in with the password. Accounts made with an emailed code before use this to set their first password.</p>
+            <label for="rsEmail">Email on the account<input id="rsEmail" type="email" autocomplete="email" inputmode="email"></label>
+            <div class="row"><button class="btn ghost" id="rsSend" type="button">Email me a code</button></div>
+            <div id="rsCodeRow" hidden>
+              <label for="rsCode">Code<input id="rsCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+              <label for="rsPass">New password<input id="rsPass" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+              <div class="row"><button class="btn" id="rsGo" type="button">Set password and sign in</button></div>
+            </div>
+          </div>
+        </form>
+        <form id="auUp" class="auf" autocomplete="on" novalidate hidden>
+          <label for="suUser">Username<input id="suUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="3 to 20 letters, numbers or _"></label>
+          <p class="small muted">Only you see your username. It is never shown on reports or photos.</p>
+          <label for="suEmail">Email<input id="suEmail" type="email" autocomplete="email" inputmode="email"></label>
+          <p class="small muted">Used once to confirm the account, and for password resets. Never shared.</p>
+          <label for="suPass">Password<input id="suPass" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+          <label class="chk"><input id="suShow" type="checkbox"> Show password</label>
+          <div class="row"><button class="btn" id="suGo" type="submit">Create account</button></div>
+          <div id="suCodeRow" hidden>
+            <p class="small">We emailed a 6 digit code to confirm your email. This is the only time you need one. Check spam too.</p>
+            <div class="row">
+              <label class="grow" for="suCode">Code<input id="suCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+              <button class="btn" id="suVerify" type="button">Finish</button>
+            </div>
+          </div>
+        </form>
       </div>
       <div id="acIn" hidden>
         <p id="acWho"></p>
         <p id="acStatus" class="muted"></p>
+        <div class="row">
+          <label class="grow" for="acUser">Username<input id="acUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"></label>
+          <button class="btn ghost" id="acSaveUser" type="button">Save</button>
+        </div>
+        <p id="acUserMsg" class="small muted">Only you see it. You can sign in with it or your email.</p>
+        <div class="row">
+          <label class="grow" for="acPw">New password<input id="acPw" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+          <button class="btn ghost" id="acSavePw" type="button">Set</button>
+        </div>
+        <p id="acPwMsg" class="small muted"></p>
         <div class="row">
           <label class="grow" for="acName">Name on your posts<input id="acName" type="text" maxlength="40" placeholder="Shown unless you post anonymously"></label>
           <button class="btn ghost" id="acSaveName" type="button">Save</button>
