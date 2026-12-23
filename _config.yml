@@ -3,3 +3,5 @@
 exclude:
   - mobile
   - README.md
+  - tools
+  - tests

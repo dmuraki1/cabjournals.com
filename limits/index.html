@@ -22,7 +22,8 @@
 <header class="top">
   <div class="wrap bar">
     <div class="brand"><img src="logo-mark.png" alt="CAB Limits" width="64" height="44"><span>Hunt<br>forecast</span></div>
-    <button class="spotbtn" id="spotBtn" type="button" aria-label="Change spot"><span id="spotName">Pick a spot</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="spotbtn" id="spotBtn" type="button" aria-label="Change spot" aria-haspopup="true" aria-expanded="false"><span id="spotName">Pick a spot</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <div class="spotmenu" id="spotMenu" hidden></div>
   </div>
 </header>
 
@@ -35,6 +36,10 @@
       <p>Drop a pin on your blind. You get a birds per gun forecast for each of the next five mornings, 6 AM to noon, built on wind, fog, the storm cycle, cold up north and the moon.</p>
       <p>Wind comes straight from the National Weather Service forecast for that exact spot.</p>
       <button class="btn" id="startBtn" type="button">Pick your spot</button>
+      <div id="backBox" class="backbox">
+        <p class="small muted">Saved spots before and they are gone? A phone keeps them per browser, so a new browser, a link opened inside another app, or a phone that cleared its storage starts empty. Sign in and the spots and hunt log on your account come back.</p>
+        <button class="btn ghost" id="backBtn" type="button">Sign in to get my spots back</button>
+      </div>
     </div>
     <p id="status" class="status" role="status"></p>
     <div id="days" class="days"></div>
@@ -99,9 +104,10 @@
       <p id="fogSum" class="small"></p>
       <div class="tbl"><table id="fogObs" class="fogobs"></table></div>
       <div id="camsBox" hidden>
-        <h3>Road cameras near your spot</h3>
+        <h3>Cameras near your spot</h3>
         <div id="cams" class="cams"></div>
         <p id="camCap" class="small muted"></p>
+        <button class="btn ghost" id="camAgain" type="button" hidden>Check cameras again</button>
       </div>
       <p id="fogLinks" class="small links"></p>
     </section>
@@ -145,15 +151,24 @@
     <div class="panel" id="savedP" hidden>
       <h2>Saved spots</h2>
       <ul id="spotList" class="list"></ul>
-      <p class="small muted">Spots stay on this phone. Nobody else sees where you hunt.</p>
+      <p id="spotNote" class="small muted">Spots stay on this phone. Nobody else sees where you hunt.</p>
+      <button class="btn ghost" id="spotKeep" type="button" hidden>Sign in to keep my spots</button>
     </div>
   </section>
 
   <!-- Log -->
   <section id="v-log" class="view" hidden>
     <div class="panel">
-      <h2 id="lgH">Hunt log</h2>
-      <p class="muted">Log what you shot. The forecast learns your spot: after a few hunts the birds per gun estimate is tuned to your results.</p>
+      <h2>Hunt log</h2>
+      <p id="lgSum" class="muted"></p>
+      <p id="logNote" class="small muted"></p>
+      <button class="btn ghost" id="logKeep" type="button" hidden>Sign in to keep my hunt log</button>
+      <div class="tbl"><table id="lgTable"></table></div>
+      <div id="lgWx"></div>
+    </div>
+    <div class="panel">
+      <h2 id="lgH">Add a hunt</h2>
+      <p class="muted">Log what you shot. The forecast learns your spot: after a few hunts the birds per gun estimate is tuned to your results. Each hunt keeps that morning's weather, so you can see what produced.</p>
       <div class="grid">
         <label for="lgDate">Date<input id="lgDate" type="date"></label>
         <label for="lgGuns">Guns<input id="lgGuns" type="number" min="1" max="20" inputmode="numeric" value="1"></label>
@@ -169,10 +184,24 @@
       </div>
       <div class="row"><button class="btn" id="lgAdd" type="button">Add hunt</button><button class="btn ghost" id="lgCancel" type="button" hidden>Cancel</button><button class="btn danger" id="lgDel" type="button" hidden>Delete hunt</button><span id="lgMsg" class="small muted"></span></div>
     </div>
+  </section>
+
+  <!-- Refuges: check station tallies for every shoot day -->
+  <section id="v-refuges" class="view" hidden>
     <div class="panel">
-      <p id="lgSum" class="muted"></p>
-      <div class="tbl"><table id="lgTable"></table></div>
+      <h2>Refuge tallies</h2>
+      <p class="muted">What every California refuge and wildlife area shot, by shoot day, from the state's check station counts.</p>
+      <div class="seg" role="group" aria-label="View"><button type="button" id="rfWeek" aria-pressed="true">Week</button><button type="button" id="rfDay" aria-pressed="false">One day</button></div>
+      <div class="rfnav"><button type="button" class="btn ghost" id="rfPrev" aria-label="Earlier">&lsaquo;</button><b id="rfLabel" aria-live="polite"></b><button type="button" class="btn ghost" id="rfNext" aria-label="Later">&rsaquo;</button></div>
+      <div class="grid">
+        <label for="rfDate">Jump to a date<input id="rfDate" type="date"></label>
+        <label for="rfNear">Which areas<select id="rfNear"></select></label>
+        <label for="rfSort">Order<select id="rfSort"><option value="best">Best shoot first</option><option value="near">Closest first</option><option value="name">A to Z</option></select></label>
+      </div>
+      <p id="rfMsg" class="small muted" role="status"></p>
     </div>
+    <div id="rfList" class="rflist"></div>
+    <p class="small muted">Source: <a href="https://wildlife.ca.gov/Hunting/Waterfowl" target="_blank" rel="noopener">California Department of Fish and Wildlife hunt results</a>. New shoot days load here on their own within a day of the state posting them, usually twice a week. Distances are from your spot to the area, figured on this phone.</p>
   </section>
 
   <!-- Birds: members -->
@@ -191,24 +220,63 @@
     <div class="panel">
       <h2>Your account</h2>
       <div id="acOut">
-        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with a code sent to your email. No password.</p>
-        <label for="acEmail">Email<input id="acEmail" type="email" autocomplete="email" inputmode="email"></label>
-        <div class="row"><button class="btn" id="acSend" type="button">Email me a code</button></div>
-        <div id="acCodeRow" class="row" hidden>
-          <label class="grow" for="acCode">Code<input id="acCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
-          <button class="btn" id="acGo" type="button">Sign in</button>
+        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with your username and password. Signing in also keeps your saved spots, hunt log, bird reports and settings on your account, so they come back on any phone or browser.</p>
+        <div class="seg" role="tablist" aria-label="Account">
+          <button type="button" id="auInTab" role="tab" aria-selected="true">Sign in</button>
+          <button type="button" id="auUpTab" role="tab" aria-selected="false">Create account</button>
         </div>
+        <form id="auIn" class="auf" autocomplete="on" novalidate>
+          <label for="siUser">Username or email<input id="siUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+          <label for="siPass">Password<input id="siPass" type="password" autocomplete="current-password" maxlength="72"></label>
+          <div class="row"><button class="btn" id="siGo" type="submit">Sign in</button><button class="btn ghost" id="rsOpen" type="button">No password yet, or forgot it</button></div>
+          <div id="rsBox" hidden>
+            <p class="small">One time only: we email you a code, you pick a password, and from then on you sign in with the password. Accounts made with an emailed code before use this to set their first password.</p>
+            <label for="rsEmail">Email on the account<input id="rsEmail" type="email" autocomplete="email" inputmode="email"></label>
+            <div class="row"><button class="btn ghost" id="rsSend" type="button">Email me a code</button></div>
+            <div id="rsCodeRow" hidden>
+              <label for="rsCode">Code<input id="rsCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+              <label for="rsPass">New password<input id="rsPass" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+              <div class="row"><button class="btn" id="rsGo" type="button">Set password and sign in</button></div>
+            </div>
+          </div>
+        </form>
+        <form id="auUp" class="auf" autocomplete="on" novalidate hidden>
+          <label for="suUser">Username<input id="suUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="3 to 20 letters, numbers or _"></label>
+          <p class="small muted">Only you see your username. It is never shown on reports or photos.</p>
+          <label for="suEmail">Email<input id="suEmail" type="email" autocomplete="email" inputmode="email"></label>
+          <p class="small muted">Used once to confirm the account, and for password resets. Never shared.</p>
+          <label for="suPass">Password<input id="suPass" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+          <label class="chk"><input id="suShow" type="checkbox"> Show password</label>
+          <div class="row"><button class="btn" id="suGo" type="submit">Create account</button></div>
+          <div id="suCodeRow" hidden>
+            <p class="small">We emailed a 6 digit code to confirm your email. This is the only time you need one. Check spam too.</p>
+            <div class="row">
+              <label class="grow" for="suCode">Code<input id="suCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
+              <button class="btn" id="suVerify" type="button">Finish</button>
+            </div>
+          </div>
+        </form>
       </div>
       <div id="acIn" hidden>
         <p id="acWho"></p>
         <p id="acStatus" class="muted"></p>
         <div class="row">
+          <label class="grow" for="acUser">Username<input id="acUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"></label>
+          <button class="btn ghost" id="acSaveUser" type="button">Save</button>
+        </div>
+        <p id="acUserMsg" class="small muted">Only you see it. You can sign in with it or your email.</p>
+        <div class="row">
+          <label class="grow" for="acPw">New password<input id="acPw" type="password" autocomplete="new-password" maxlength="72" placeholder="At least 8 characters"></label>
+          <button class="btn ghost" id="acSavePw" type="button">Set</button>
+        </div>
+        <p id="acPwMsg" class="small muted"></p>
+        <div class="row">
           <label class="grow" for="acName">Name on your posts<input id="acName" type="text" maxlength="40" placeholder="Shown unless you post anonymously"></label>
           <button class="btn ghost" id="acSaveName" type="button">Save</button>
         </div>
         <p id="acNameMsg" class="small muted"></p>
-        <label class="chk"><input id="acPhone" type="checkbox"> Keep my spots on this phone only</label>
-        <p id="acPhoneMsg" class="small muted">Off: your spots are saved to your account, private to you, so they come back on any phone you sign in on. Nobody else can see them and they are never used in member reports.</p>
+        <label class="chk"><input id="acPhone" type="checkbox"> Keep my spots and hunt log on this phone only</label>
+        <p id="acPhoneMsg" class="small muted">Off: your spots, hunt log, bird reports and settings are saved to your account, private to you, so they come back on any phone you sign in on. Nobody else can see them and they are never used in member reports.</p>
         <h3>Your shared hunts</h3>
         <ul id="acHunts" class="list"></ul>
         <div class="row">
@@ -225,20 +293,23 @@
   <section id="v-how" class="view" hidden>
     <div class="panel prose">
       <h2>How the forecast works</h2>
-      <p>Each morning, 6 AM to noon, is forecast in birds per gun. Behind it the factors below add up to a rating, and the rating sets what share of your spot's great-morning number you can expect: slow mornings near zero, fair ones about a third, a top weather morning about 90%. The great-morning number starts at 5 (set your own under What works at this spot) and is tuned to your spot as you log hunts. It never goes above your bag limit. Under What works at this spot you can also tell the app which wind, sky and front timing work at your blind; scoring for that spot then uses your settings instead of the stock rules below, and your log checks them: when your logged hunts disagree, the number leans toward the log and the panel tells you. Missing pieces are left out and the rest is rescaled.</p>
+      <p>Each morning, 6 AM to noon, is forecast in birds per gun. Behind it the factors below add up to a rating, and the rating sets what share of your spot's great-morning number you can expect: slow mornings near zero, fair ones about a third, a top weather morning about 90%. The great-morning number starts at 5 (set your own under What works at this spot) and is tuned to your spot as you log hunts. It never goes above your bag limit. Under What works at this spot you can also tell the app which wind, sky and front timing work at your blind; scoring for that spot then uses your settings instead of the stock rules below, and your log checks them: when your logged hunts disagree, the number leans toward the log and the panel tells you. Missing pieces are left out and the rest is rescaled. The number beside each factor is how many points it carries. You can change any of them, 0 to 40, and a factor set to 0 is left out.</p>
+      <p id="wtMsg" class="small muted"></p>
+      <button class="btn ghost" id="wtReset" type="button" hidden>Back to stock numbers</button>
       <dl>
-        <dt>Birds around <span>23</span></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the forecast is weather only: it assumes average birds and tops out at three quarters of your best-morning number (3.0 birds a gun at the starting estimate), so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
+        <dt><label for="wt-local">Birds around</label> <input class="wt" id="wt-local" data-k="local" type="number" inputmode="numeric" min="0" max="40" step="1" value="23" aria-label="Birds around points"></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the forecast is weather only: it assumes average birds and tops out at three quarters of your best-morning number (3.0 birds a gun at the starting estimate), so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
         <dt>Member reports</dt><dd>Signed-in members who share a hunt add to the Birds around factor for everyone near them. The app uses the median birds per gun from your zone (about 10 miles across) and the zones next door over the last six days, newer reports counting more. Your own report always wins. With fewer than three members reporting in your zone, the morning still can't grade above Good. Members see only zones, never pins.</dd>
-        <dt>Wind <span>20</span></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
-        <dt>Storm cycle <span>11</span></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
-        <dt>Fog and sun <span>11</span></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day under one bird a gun. Fog is scored hour by hour: patchy fog that a north wind lifts by mid-morning into sun counts as an ideal morning, fog over most of the morning holds it to 1.6, calm overcast to 1.8, and patchy fog with no wind behind it to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
-        <dt>Moon <span>5</span></dt><dd>A full moon lets birds feed all night and fly late.</dd>
-        <dt>Front <span>4</span></dt><dd>Pressure change and temperature drop against the day before.</dd>
+        <dt><label for="wt-wind">Wind</label> <input class="wt" id="wt-wind" data-k="wind" type="number" inputmode="numeric" min="0" max="40" step="1" value="20" aria-label="Wind points"></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
+        <dt><label for="wt-push">Storm cycle</label> <input class="wt" id="wt-push" data-k="push" type="number" inputmode="numeric" min="0" max="40" step="1" value="11" aria-label="Storm cycle points"></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
+        <dt><label for="wt-sky">Fog and sun</label> <input class="wt" id="wt-sky" data-k="sky" type="number" inputmode="numeric" min="0" max="40" step="1" value="11" aria-label="Fog and sun points"></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day under one bird a gun. Fog is scored hour by hour: patchy fog that a north wind lifts by mid-morning into sun counts as an ideal morning, fog over most of the morning holds it to 1.6, calm overcast to 1.8, and patchy fog with no wind behind it to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
+        <dt><label for="wt-moon">Moon</label> <input class="wt" id="wt-moon" data-k="moon" type="number" inputmode="numeric" min="0" max="40" step="1" value="5" aria-label="Moon points"></dt><dd>A full moon lets birds feed all night and fly late.</dd>
+        <dt><label for="wt-front">Front</label> <input class="wt" id="wt-front" data-k="front" type="number" inputmode="numeric" min="0" max="40" step="1" value="4" aria-label="Front points"></dt><dd>Pressure change and temperature drop against the day before.</dd>
       </dl>
       <h2>Where the numbers come from</h2>
       <p><b>Wind, gusts, direction, sky and fog:</b> the National Weather Service forecast grid for your pin, read directly from api.weather.gov. This is the local forecaster's own hourly forecast, built on NOAA's HRRR and blended models.</p>
       <p><b>Wind right now:</b> the nearest Weather Service observing station.</p>
-      <p><b>Fog right now:</b> the GeoColor picture from NOAA's GOES-West or GOES-East weather satellite, served as a map by NASA GIBS. It updates every 10 minutes and runs about an hour behind; the live loop link goes to NOAA's own page, about 10 minutes behind. The station table is the latest Weather Service reading from the stations nearest your pin. Road cameras come from Caltrans and show only for spots in California. Town names show faintly through from the OpenStreetMap street map underneath.</p>
+      <p><b>Weather in your hunt log:</b> each logged hunt keeps that morning's weather, 6 AM to noon. Once the morning is over the app asks the nearest Weather Service observing station what it measured and marks it measured. The station list goes back about a week, so a hunt logged later than that keeps the Weather Service forecast the app had for that morning, marked forecast.</p>
+      <p><b>Fog right now:</b> the GeoColor picture from NOAA's GOES-West or GOES-East weather satellite, served as a map by NASA GIBS. It updates every 10 minutes and runs about an hour behind; the live loop link goes to NOAA's own page, about 10 minutes behind. The station table is the latest Weather Service reading from the stations nearest your pin. Cameras are looked up for whichever spot is showing: for spots in California, ALERTCalifornia fire lookout cameras (UC San Diego) and Caltrans highway cameras within 30 miles, and anywhere in the country U.S. Geological Survey river cameras within 40 miles. Town names show faintly through from the OpenStreetMap street map underneath.</p>
       <p><b>Pressure and the last two weeks of rain:</b> Open-Meteo's archive of NOAA model data. It also fills in when the Weather Service is unreachable, and the app says so when that happens.</p>
       <p>Works anywhere the National Weather Service forecasts: the 50 states.</p>
       <h2>Put it on your phone</h2>
@@ -257,6 +328,7 @@
     <button type="button" data-v="spots">Spot</button>
     <button type="button" data-v="log">Log</button>
     <button type="button" data-v="birds">Birds</button>
+    <button type="button" data-v="refuges">Refuges</button>
     <button type="button" data-v="how">How</button>
   </div>
 </nav>
@@ -265,6 +337,8 @@
 <script src="core.js"></script>
 <script src="feeds.js"></script>
 <script src="app.js"></script>
+<script src="refuges.js"></script>
 <script src="members.js"></script>
+<script src="../ask/ask.js" defer></script>
 </body>
 </html>

@@ -21,6 +21,13 @@ body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--body)
 .brand img{display:block;height:44px;width:auto;flex:none}
 .brand span{font:500 .78rem/1.15 var(--cond);letter-spacing:.16em;text-transform:uppercase;opacity:.85}
 .spotbtn{display:flex;align-items:center;gap:6px;min-width:0;max-width:55%;font:700 .95rem var(--body);color:var(--band-ink);background:transparent;border:1px solid rgba(239,232,216,.4);border-radius:6px;padding:8px 10px;cursor:pointer}
+.bar{position:relative}
+.spotmenu{position:absolute;top:100%;right:16px;z-index:1001;min-width:220px;max-width:min(320px,calc(100vw - 32px));max-height:min(70vh,440px);overflow-y:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:4px}
+.spotmenu[hidden]{display:none}
+.spotmenu button{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:44px;justify-content:center;text-align:left;font:700 1rem var(--body);color:var(--ink);background:transparent;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;overflow-wrap:anywhere}
+.spotmenu button.on{background:var(--paper-2)}
+.spotmenu button small{font:500 .78rem var(--body);color:var(--ink-soft)}
+.spotmenu button.add{border-top:1px solid var(--line);border-radius:0 0 6px 6px;margin-top:4px;color:var(--rust);font:700 .9rem var(--cond);letter-spacing:.07em;text-transform:uppercase}
 .spotbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .spotbtn svg{flex:none}
 main{padding-block:14px;display:block}
@@ -112,8 +119,8 @@ dl{margin:0}dt{font-weight:800;margin-top:10px;display:flex;justify-content:spac
 dt span{font-variant-numeric:tabular-nums;color:var(--rust)}dd{margin:2px 0 0;color:var(--ink-soft)}
 
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-.tabrow{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding-block:6px}
-.tabs button{font:600 .86rem var(--cond);letter-spacing:.1em;text-transform:uppercase;min-height:48px;border:0;border-radius:6px;background:transparent;color:var(--ink-soft);cursor:pointer}
+.tabrow{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding-block:6px;padding-inline:6px}
+.tabs button{font:600 .8rem var(--cond);letter-spacing:.04em;padding:0 2px;text-transform:uppercase;min-height:48px;border:0;border-radius:6px;background:transparent;color:var(--ink-soft);cursor:pointer}
 .tabs button[aria-current="page"]{color:var(--tab-on);background:var(--tab)}
 @media (prefers-reduced-motion:no-preference){.fb i,.hr .col i{transition:all .25s ease}}
 /* members */
@@ -150,3 +157,38 @@ label.chk input{width:20px;height:20px;flex:none}
 .day .lim{font:700 .72rem var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--good)}
 .lgEd{font:700 .8rem var(--cond);letter-spacing:.06em;text-transform:uppercase;min-height:36px;padding:4px 10px;border:1px solid var(--moss);border-radius:6px;background:transparent;color:var(--moss);cursor:pointer}
 tr.editing td{background:var(--paper-2)}
+#lgTable td:last-child{min-width:0}
+tr.lgMain td{border-bottom:0;padding-bottom:2px}
+tr.lgMore td{white-space:normal;padding-top:0;padding-bottom:10px;font-size:.85rem;color:var(--ink-soft)}
+tr.lgMore .lgEd{float:right;margin:0 0 4px 10px}
+
+/* Refuges tab */
+.seg{display:inline-flex;border:1px solid var(--moss);border-radius:6px;overflow:hidden;margin:6px 0 10px}
+.seg button{font:700 .9rem var(--cond);letter-spacing:.07em;text-transform:uppercase;min-height:44px;padding:8px 18px;border:0;background:transparent;color:var(--moss);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--moss);color:var(--panel)}
+.rfnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.rfnav b{font:700 1.05rem/1.25 var(--cond);letter-spacing:.03em;text-align:center;text-wrap:balance}
+.rfnav .btn{min-width:48px;font-size:1.5rem;line-height:1;padding:6px 12px}
+.rfnav .btn:disabled{opacity:.35;cursor:default}
+.rflist{display:flex;flex-direction:column;gap:10px}
+.rf{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.rf header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px}
+.rf h3{margin:0;font:700 1.02rem/1.25 var(--body);letter-spacing:0;text-transform:none;color:var(--ink)}
+.rf h3 small{display:block;font:500 .78rem var(--body);color:var(--ink-soft)}
+.rf .wk{font:400 1.5rem/1 var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rf .wk small{display:block;font:500 .68rem var(--cond);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft);text-align:right;margin-top:2px}
+.rfd{display:grid;grid-template-columns:4.6rem 3.2rem 1fr;gap:2px 10px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.rfd .d{font:600 .86rem var(--cond);letter-spacing:.06em;text-transform:uppercase}
+.rfd .a{font:800 1.05rem var(--body)}
+.rfd .n{font-size:.86rem;color:var(--ink-soft)}
+.rfd .s{grid-column:2/-1;font-size:.86rem}
+/* Your own numbers on the How tab */
+input.wt{display:inline-block;width:4.2rem;min-height:36px;padding:4px 6px;margin-left:6px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+dt{align-items:center}dt label{display:inline;font:inherit;letter-spacing:0;text-transform:none;color:inherit}
+.backbox{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}.backbox[hidden]{display:none}
+
+/* account: sign in / create account */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--paper-2);border-radius:8px;padding:4px;margin:6px 0 12px}
+.seg button{font:600 .86rem var(--cond);letter-spacing:.1em;text-transform:uppercase;min-height:44px;border:0;border-radius:6px;background:transparent;color:var(--ink-soft);cursor:pointer}
+.seg button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.auf{display:flex;flex-direction:column;gap:8px}

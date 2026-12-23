@@ -7,6 +7,7 @@
 
 ## Tools
 - [CAB Limits Hunt Forecast](https://cabjournals.com/limits/): five-morning duck hunt forecast for any spot, built on National Weather Service data.
+- [How did the refuge shoot?](https://cabjournals.com/ask/): ask for birds per hunter on any shoot day at California refuges and wildlife areas, from CDFW hunt results.
 
 ## About
 - [How we review gear](https://cabjournals.com/reviews/how-we-review.html): hands-on vs roundup reviews, affiliate policy, video credit.

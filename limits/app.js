@@ -7,8 +7,8 @@ const KEY="cabhunt1";
 // address replaces it; members.js finishes the sign-in.
 const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
 if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
-const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},prefs:{},last:{},cams:{}});
-let S=blank(), LGED=null; // LGED: date of the logged hunt being edited
+const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},wx:{},prefs:{},last:{},cams:{},weights:null});
+let S=blank(), LGED=null, LGSP=null; // LGED, LGSP: date and spot id of the logged hunt being edited
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
 // The active spot also rides in the page address (#spot=lat,lon,name). The part after # never leaves the phone,
 // and it brings the spot back when the phone's browser storage is empty: private tabs, links opened inside another
@@ -23,7 +23,7 @@ const setHash=()=>{try{const sp=S.spots.find(s=>s.id===S.active), h=spotHash(sp)
   if(!sp){sp={id:"s"+Date.now().toString(36),name:name.slice(0,60),lat,lon};S.spots.push(sp)}
   S.active=sp.id;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}})();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()};
+const persist=()=>{try{if(typeof stampChanges==="function")stampChanges()}catch(e){};try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){};setHash()}; // stampChanges (members.js) notes what changed, for the account copy
 const spot=()=>S.spots.find(s=>s.id===S.active)||null;
 const todayIn=tz=>{try{return new Date().toLocaleDateString("en-CA",tz?{timeZone:tz}:undefined)}catch(e){return new Date().toLocaleDateString("en-CA")}};
 const fmtTime=(d,tz)=>{try{return new Date(d).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit",timeZone:tz||undefined})}catch(e){return ""}};
@@ -43,8 +43,8 @@ async function run(){
     const nws=wR.status==="fulfilled"?wR.value:null, north=nR.status==="fulfilled"?nR.value:{};
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
-    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id]); // the next five mornings, scored in core.js with this spot's settings
-    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c}
+    const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id],S.weights); // the next five mornings, scored in core.js with this spot's settings
+    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c;const w=wxSnap(r.m);if(w)(S.wx[sp.id]=S.wx[sp.id]||{})[r.date]=w}
     RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
@@ -90,9 +90,10 @@ function render(){
     c.append(el("span","mph",Math.round(h.w||0)),col,arrow(h.d||0),el("span","t",hr12(h.h))); c.title=`${hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}`; hb.appendChild(c)}
   $("hoursCap").textContent=`Miles per hour, 5 AM to noon. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed. Source: ${r.windSrc==="nws"?"National Weather Service forecast grid":"model backup, the Weather Service grid did not load"}.`;
   const fb=$("factors"); fb.textContent="";
-  for(const key of Object.keys(WEIGHTS).sort((a,b)=>WEIGHTS[b]-WEIGHTS[a])){const f=r.f[key], row=el("div","factor"+(f?"":" na"));
+  const W=weightsOf(S.weights);
+  for(const key of Object.keys(WEIGHTS).sort((a,b)=>W[b]-W[a])){if(!W[key])continue;const f=r.f[key], row=el("div","factor"+(f?"":" na"));
     const bar=el("div","fb"), fill=el("i"); fill.style.width=(f?Math.round(f.s*100):0)+"%"; bar.appendChild(fill);
-    row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*WEIGHTS[key])} of ${WEIGHTS[key]}`:"no data"),bar,
+    row.append(el("span","fn",NAMES[key]),el("span","fw",f?`${Math.round(f.s*W[key])} of ${W[key]}`:"no data"),bar,
       el("p","why",f?f.why:key==="local"?"No report yet from you or from members near this spot. Add what you are seeing below and the score sharpens.":"Not available for this pull."));
     fb.appendChild(row)}
   $("cover").textContent=r.f.local?`${r.coverage} of 74 points of the model ran.`:`Weather-only score. Without a bird report the forecast only knows the morning, not how many birds are around, so it assumes average birds and tops out at ${B(WEATHER_ONLY_CAP,r).toFixed(1)} birds a gun here. Add what you are seeing below to unlock the top of the scale.`;
@@ -158,28 +159,62 @@ function fogTable(rows){const t=$("fogObs"); t.textContent="";
     [s.name,Math.round(s.mi),s.elevFt!=null?s.elevFt.toLocaleString()+" ft":"",s.visMi==null?"":s.visMi>=9.5?"10+ mi":(s.visMi<1?s.visMi.toFixed(2):s.visMi.toFixed(1))+" mi",
      s.ceil==null?"none":s.ceil.toLocaleString()+" ft",s.tempF!=null?s.tempF+"°F":""].forEach(v=>tr.appendChild(el("td",null,v)));
     tr.title=`${s.id}: ${s.text}, ${fmtTime(s.at,RES&&RES.tz)}`; t.appendChild(tr)}}
-// Caltrans cameras (California only). The nearest few are found once per spot and kept on the phone for a week.
+// Cameras near the spot: Caltrans highway cameras and ALERTCalifornia fire lookout cameras (California), USGS river cameras (whole country).
+// ALERTCalifornia (UC San Diego) allows non-commercial use with credit: the credit line below must stay, and the source needs
+// their permission before this app charges money.
+// The two camera lists are pulled once per visit. The nearest few are worked out for whichever spot is showing and rechecked once a day.
 const inCA=(lat,lon)=>lat>32.4&&lat<42.1&&lon>-124.6&&lon<-114;
-async function fogCams(sp){
-  S.cams=S.cams||{}; const c=S.cams[sp.id];
-  if(c&&c.lat===sp.lat&&c.lon===sp.lon&&Date.now()-c.at<7*864e5)return c.list;
-  const all=[]; await Promise.all(Array.from({length:12},(_,i)=>i+1).map(async d=>{const dd=String(d).padStart(2,"0");
+const CAMLIST={ct:null,usgs:null,alert:null};
+function camsCaltrans(){return CAMLIST.ct||(CAMLIST.ct=(async()=>{const all=[];
+  await Promise.all(Array.from({length:12},(_,i)=>i+1).map(async d=>{const dd=String(d).padStart(2,"0");
     try{const j=await getJSON(`https://cwwp2.dot.ca.gov/data/d${d}/cctv/cctvStatusD${dd}.json`,20000);
       for(const r of j.data||[]){const x=r.cctv;if(!x||x.inService!=="true")continue;const u=x.imageData&&x.imageData.static&&x.imageData.static.currentImageURL;
-        if(!u||!/^https?:/.test(u))continue;all.push({lat:+x.location.latitude,lon:+x.location.longitude,name:x.location.locationName,url:u.replace(/^http:/,"https:")})}}catch(e){}}));
-  if(!all.length)throw new Error("no camera list");
-  const list=nearest(all,sp.lat,sp.lon,3,30); S.cams[sp.id]={lat:sp.lat,lon:sp.lon,at:Date.now(),list}; persist(); return list}
-function fogCamsShow(list,err){const box=$("cams"); box.textContent=""; $("camsBox").hidden=false;
-  if(err){$("camCap").textContent="Caltrans cameras did not load. Try QuickMap below.";return}
-  if(!list.length){$("camCap").textContent="No Caltrans camera within 30 miles of your spot.";return}
-  for(const c of list){const f=el("figure"), im=el("img"), a=el("a",null,"open");im.alt="Caltrans camera "+c.name;im.loading="lazy";im.src=c.url+"?t="+Math.floor(Date.now()/6e4);
-    im.onerror=()=>{f.hidden=true}; a.href=c.url; a.target="_blank"; a.rel="noopener";
-    const cap=el("figcaption",null,`${c.name}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
-  $("camCap").textContent="Caltrans highway cameras, refreshed every few minutes. Dark before first light."}
+        if(!u||!/^https?:/.test(u))continue;all.push({src:"ct",lat:+x.location.latitude,lon:+x.location.longitude,name:x.location.locationName,url:u.replace(/^http:/,"https:")})}}catch(e){}}));
+  if(!all.length)throw new Error("no camera list"); return all})().catch(e=>{CAMLIST.ct=null;throw e}))}
+function camsUsgs(){return CAMLIST.usgs||(CAMLIST.usgs=(async()=>{
+  const j=await getJSON("https://api.waterdata.usgs.gov/nims/v0/cameras?returnFields=camId,camName,lat,lng,hideCam,newestImageDT,smallDir",20000), all=[];
+  for(const x of j||[]){if(!x||x.hideCam||!x.camId||!/^https:/.test(x.smallDir||"")||!x.newestImageDT||Date.now()-new Date(x.newestImageDT)>864e5)continue; // skip cameras with no picture in the last day
+    const lat=+x.lat, lon=+x.lng; if(!isFinite(lat)||!isFinite(lon))continue;
+    all.push({src:"usgs",lat,lon,name:x.camName||x.camId,url:x.smallDir+x.camId+"_newest.jpg",page:"https://apps.usgs.gov/hivis/camera/"+encodeURIComponent(x.camId)})}
+  if(!all.length)throw new Error("no camera list"); return all})().catch(e=>{CAMLIST.usgs=null;throw e}))}
+function camsAlert(){return CAMLIST.alert||(CAMLIST.alert=(async()=>{
+  const j=await getJSON("https://cameras.alertcalifornia.org/public-camera-data/all_cameras-v3.json",20000), all=[], nowS=Date.now()/1000;
+  for(const x of (j&&j.features)||[]){const p=x.properties||{}, g=x.geometry&&x.geometry.coordinates, id=p.stream_ids&&p.stream_ids[0];
+    if(!g||!id||!/^[\w-]+$/.test(id)||!p.last_frame_ts||nowS-p.last_frame_ts>3600)continue; // skip cameras with no picture in the last hour
+    const lat=+g[1], lon=+g[0]; if(!isFinite(lat)||!isFinite(lon))continue;
+    all.push({src:"alert",lat,lon,name:p.name||id,url:"https://cameras.alertcalifornia.org/public-camera-data/"+id+"/latest-frame.jpg",page:"https://cameras.alertcalifornia.org/?id="+id})}
+  if(!all.length)throw new Error("no camera list"); return all})().catch(e=>{CAMLIST.alert=null;throw e}))}
+async function fogCams(sp,fresh){
+  S.cams=S.cams||{}; const c=S.cams[sp.id];
+  if(fresh)CAMLIST.ct=CAMLIST.usgs=CAMLIST.alert=null; // Check cameras again pulls both lists new
+  if(!fresh&&c&&c.v===3&&c.lat===sp.lat&&c.lon===sp.lon&&Date.now()-c.at<864e5)return c.list;
+  const ca=inCA(sp.lat,sp.lon), [ct,us,al]=await Promise.allSettled([ca?camsCaltrans():Promise.resolve([]),camsUsgs(),ca?camsAlert():Promise.resolve([])]), ok=r=>r.status==="fulfilled";
+  if(!ok(ct)&&!ok(us)&&!ok(al))throw new Error("no camera list");
+  // Lookout cameras first: they sit on high ground and look across the country around the spot, which is the fog view.
+  const list=[...(ok(al)?nearest(al.value,sp.lat,sp.lon,4,30):[]),...(ok(ct)?nearest(ct.value,sp.lat,sp.lon,3,30):[]),...(ok(us)?nearest(us.value,sp.lat,sp.lon,2,40):[])];
+  if(ok(ct)&&ok(us)&&ok(al)){S.cams[sp.id]={v:3,lat:sp.lat,lon:sp.lon,at:Date.now(),list};persist()} // a half answer is not kept, so the next look tries again
+  return list}
+const CAMSRC={alert:["lookout camera","ALERTCalifornia lookout camera "],usgs:["river camera","USGS river camera "],ct:["","Caltrans camera "]};
+function fogCamsShow(sp,list,err){const box=$("cams"), ca=inCA(sp.lat,sp.lon); box.textContent=""; $("camsBox").hidden=false; $("camAgain").hidden=false;
+  if(err){$("camCap").textContent="The camera lists did not load. Check your signal, then tap Check cameras again.";return}
+  if(!list.length){$("camCap").textContent=ca?"No lookout or Caltrans highway camera within 30 miles and no USGS river camera within 40 miles of this spot.":"No USGS river camera within 40 miles of this spot. Highway and lookout cameras are California only so far.";return}
+  for(const c of list){const f=el("figure"), im=el("img"), a=el("a",null,"open"), k=CAMSRC[c.src]||CAMSRC.ct;im.alt=k[1]+c.name;im.loading="lazy";im.src=c.url+"?t="+Math.floor(Date.now()/6e4);
+    im.onerror=()=>{f.hidden=true}; a.href=c.page||c.url; a.target="_blank"; a.rel="noopener";
+    const cap=el("figcaption",null,`${c.name}${k[0]?" ("+k[0]+")":""}, ${Math.round(c.mi)} mi away. `); cap.appendChild(a); f.append(im,cap); box.appendChild(f)}
+  const has=k=>list.some(c=>(c.src||"ct")===k), parts=[];
+  if(has("alert"))parts.push("Lookout cameras: ALERTCalifornia | UC San Diego. They pan and zoom, so the view changes.");
+  if(has("ct"))parts.push("Highway cameras: Caltrans.");
+  if(has("usgs"))parts.push("River cameras: U.S. Geological Survey.");
+  $("camCap").textContent=parts.join(" ")+" Dark before first light."}
+function camsRun(sp,fresh){const key=sp.id+":"+sp.lat+","+sp.lon, live=()=>{const now=spot();return !!now&&now.id+":"+now.lat+","+now.lon===key};
+  $("camsBox").hidden=false; $("cams").textContent=""; $("camAgain").hidden=true; $("camCap").textContent=`Checking cameras near ${sp.name}...`;
+  return fogCams(sp,fresh).then(l=>{if(live())fogCamsShow(sp,l)}).catch(()=>{if(live())fogCamsShow(sp,[],true)})}
+$("camAgain").onclick=()=>{const sp=spot();if(sp)camsRun(sp,true)};
 async function fogRun(force){
-  const sp=spot(); if(!sp||FOG.busy)return; const same=FOG.spot===sp.id+":"+sp.lat+","+sp.lon;
-  if(same&&!force&&Date.now()-FOG.at<8*6e4)return;
-  FOG.busy=true; FOG.spot=sp.id+":"+sp.lat+","+sp.lon; FOG.at=Date.now(); fogStop();
+  const sp=spot(); if(!sp)return; const key=sp.id+":"+sp.lat+","+sp.lon, same=FOG.spot===key;
+  if(same&&(FOG.busy||(!force&&Date.now()-FOG.at<8*6e4)))return;
+  const gen=FOG.gen=(FOG.gen||0)+1, live=()=>gen===FOG.gen; // a newer spot pick takes over; answers for the old spot are dropped
+  FOG.busy=true; FOG.spot=key; FOG.at=Date.now(); fogStop();
   const lat=sp.lat.toFixed(4), lon=sp.lon.toFixed(4), ss=starSector(sp.lat,sp.lon);
   $("fogLinks").innerHTML=""; const lk=(t,u)=>{const a=el("a",null,t);a.href=u;a.target="_blank";a.rel="noopener";$("fogLinks").appendChild(a)};
   lk("Live loop, about 10 min behind (NOAA)",`https://www.star.nesdis.noaa.gov/goes/sector_band.php?sat=${ss.sat}&sector=${ss.sec}&band=GEOCOLOR&length=24`);
@@ -188,20 +223,44 @@ async function fogRun(force){
   try{
     if(!same||!FOG.map){FOG.sat=goesSat(sp.lon); if(!fogMapInit(sp))return}
     $("fogTime").textContent="Finding the newest satellite picture..."; $("fogPlay").disabled=true;
-    const jobs=[latestFrame(FOG.sat,sp.lat,sp.lon).then(t=>{if(!t){$("fogTime").textContent="The satellite picture did not load. Check your signal and reopen the app.";return}
+    if(!same){$("fogObs").textContent="";$("fogSum").textContent="Checking the stations nearest "+sp.name+"..."}
+    await Promise.allSettled([latestFrame(FOG.sat,sp.lat,sp.lon).then(t=>{if(!live())return;if(!t){$("fogTime").textContent="The satellite picture did not load. Check your signal and reopen the app.";return}
         FOG.times=loopTimes(t,12); fogLayer(t); fogShow(t); $("fogPlay").disabled=false}),
-      fogStations(lat,lon).then(fogTable).catch(()=>{$("fogSum").textContent="Weather Service stations did not answer."})];
-    if(inCA(sp.lat,sp.lon))jobs.push(fogCams(sp).then(l=>fogCamsShow(l)).catch(()=>fogCamsShow([],true)));else $("camsBox").hidden=true;
-    await Promise.allSettled(jobs);
-  }finally{FOG.busy=false}
+      fogStations(lat,lon).then(r=>{if(live())fogTable(r)}).catch(()=>{if(live())$("fogSum").textContent="Weather Service stations did not answer."}),
+      camsRun(sp)]);
+  }finally{if(live())FOG.busy=false}
 }
+
+// ---------- your own numbers for each factor (How tab) ----------
+// Stock points stay the default. A hunter's own numbers are kept on the phone and apply to every spot.
+let WT_TIMER=null;
+function renderWeights(){const W=weightsOf(S.weights), own=!isDefaultWeights(S.weights);
+  for(const i of document.querySelectorAll("input.wt")){if(document.activeElement!==i)i.value=W[i.dataset.k];i.max=WEIGHT_MAX}
+  $("wtReset").hidden=!own;
+  $("wtMsg").textContent=own?"You are using your own numbers. Stock numbers: "+Object.keys(WEIGHTS).map(k=>WEIGHTS[k]).sort((a,b)=>b-a).join(", ")+".":"These are the stock numbers. Change any of them and every spot is rescored your way. Saved on this phone."}
+function weightsChanged(){const w={}; for(const i of document.querySelectorAll("input.wt"))w[i.dataset.k]=i.value;
+  const W=weightsOf(w); S.weights=isDefaultWeights(W)?null:W; persist(); renderWeights();
+  clearTimeout(WT_TIMER); WT_TIMER=setTimeout(()=>{if(spot()){RES=null;run()}},600)}
+for(const i of document.querySelectorAll("input.wt")){i.onchange=weightsChanged}
+$("wtReset").onclick=()=>{S.weights=null;persist();for(const i of document.querySelectorAll("input.wt"))i.blur();renderWeights();if(spot()){RES=null;run()}};
+renderWeights();
 
 // ---------- tabs ----------
 function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
-  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
+  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="refuges"&&typeof refugesShow==="function")refugesShow(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
-$("spotBtn").onclick=()=>show("spots"); $("startBtn").onclick=()=>show("spots");
+// Header dropdown: every saved spot, one tap to switch. With no saved spots it goes straight to the map.
+function spotMenu(open){const m=$("spotMenu"), b=$("spotBtn"); if(open&&!S.spots.length){show("spots");return}
+  m.hidden=!open; b.setAttribute("aria-expanded",open?"true":"false"); if(!open)return; m.textContent="";
+  for(const s of S.spots){const on=s.id===S.active, it=el("button",on?"on":null,s.name); it.type="button"; if(on)it.appendChild(el("small",null,"Showing now"));
+    it.onclick=()=>{spotMenu(false);if(on){show("forecast");return}S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
+    m.appendChild(it)}
+  const add=el("button","add","Add or change a spot"); add.type="button"; add.onclick=()=>{spotMenu(false);show("spots")}; m.appendChild(add)}
+$("spotBtn").onclick=e=>{e.stopPropagation();spotMenu($("spotMenu").hidden)};
+document.addEventListener("pointerdown",e=>{if(!$("spotMenu").hidden&&!$("spotMenu").contains(e.target)&&!$("spotBtn").contains(e.target))spotMenu(false)},true); // capture: the map swallows taps
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("spotMenu").hidden){spotMenu(false);$("spotBtn").focus()}});
+$("startBtn").onclick=()=>show("spots");
 
 // ---------- spots and map ----------
 let MAP=null, PIN=null, PICK=null, SAT=null, STREET=null, satOn=true;
@@ -234,13 +293,13 @@ $("spotSave").onclick=()=>{const m=$("spotMsg"), name=$("spotInput").value.trim(
   let sp=S.spots.find(s=>s.name.toLowerCase()===name.toLowerCase());
   if(sp){sp.lat=PICK.lat;sp.lon=PICK.lon;delete S.last[sp.id]}else{sp={id:"s"+Date.now().toString(36),name,lat:PICK.lat,lon:PICK.lon};S.spots.push(sp)}
   S.active=sp.id; persist(); if(typeof cloudSpotSaved==="function")cloudSpotSaved(sp).then(persist); RES=null; m.textContent=""; render(); show("forecast"); run()};
-function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hidden=!S.spots.length;
+function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hidden=!S.spots.length; if(typeof spotNote==="function")spotNote();
   for(const s of S.spots){const li=el("li"), nm=el("span","nm",s.name), acts=el("span","acts");
     nm.appendChild(el("small",null,s.id===S.active?"Showing now":`${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}`));
     const use=el("button","btn ghost","Show"); use.type="button"; use.onclick=()=>{S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
     const del=el("button","btn danger","Remove"); del.type="button";
     del.onclick=()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again to remove";return}
-      if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","conds","prefs","last","cams"])if(S[k])delete S[k][s.id];
+      if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","conds","wx","prefs","last","cams"])if(S[k])delete S[k][s.id];
       if(S.active===s.id){S.active=S.spots[0]?S.spots[0].id:null;RES=S.active?S.last[S.active]||null:null}
       persist();renderSpots();render();if(S.active)run()};
     acts.append(use,del); li.append(nm,acts); ul.appendChild(li)}}
@@ -274,30 +333,56 @@ $("prefReset").onclick=()=>savePrefs(null,"Back to the stock rules for this spot
 function renderLog(){const sp=spot(), t=$("lgTable"); t.textContent="";
   if(!$("lgDate").value)$("lgDate").value=todayIn(RES&&RES.tz);
   if(!sp){$("lgSum").textContent="Pick a spot first. Each spot keeps its own log.";return}
-  const l=(S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)), sm=spotModel(S.prefs[sp.id],l);
-  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A great morning here is worth about ${Math.min(sm.limit,sm.k).toFixed(1)} birds a gun${sm.n<3?", still mostly your starting estimate":""}.${sm.notes.length?" "+sm.notes.map(n=>n.text).join(" "):""}`:`No hunts logged at ${sp.name} yet.`;
-  if(!l.length)return;
-  const hd=el("tr");["","Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
-  for(const e of l){const tr=el("tr",LGED===e.date?"editing":null), td=el("td"), b=el("button","lgEd","Edit");b.type="button";b.setAttribute("aria-label","Edit the hunt on "+e.date);
-    b.onclick=()=>lgEdit(e.date);td.appendChild(b);tr.appendChild(td);
-    [e.date.slice(5).replace("-","/"),e.score?bpgFor(e.score,sm,e.c).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
-// Edit a logged hunt: the form above loads it, Save changes replaces it, and the spot's numbers and checks rerun from the log.
-function lgMode(date){LGED=date;const ed=!!date;$("lgH").textContent=ed?"Edit hunt: "+date.slice(5).replace("-","/"):"Hunt log";$("lgAdd").textContent=ed?"Save changes":"Add hunt";
+  // every hunt from every saved spot, newest first; each row is figured with its own spot's numbers
+  const rows=[], sms={};
+  for(const s of S.spots){const sl=S.log[s.id]||[]; sms[s.id]=spotModel(S.prefs[s.id],sl); for(const e of sl)rows.push({s,e})}
+  rows.sort((a,b)=>b.e.date.localeCompare(a.e.date)||a.s.name.localeCompare(b.s.name));
+  const n=(S.log[sp.id]||[]).length, sm=sms[sp.id], many=S.spots.length>1, yrs=new Set(rows.map(r=>r.e.date.slice(0,4))).size>1;
+  $("lgSum").textContent=(many&&rows.length?`${rows.length} hunt${rows.length>1?"s":""} logged, newest first. `:"")+(n?`${n} hunt${n>1?"s":""} logged at ${sp.name}${many?"":", newest first"}. A great morning here is worth about ${Math.min(sm.limit,sm.k).toFixed(1)} birds a gun${sm.n<3?", still mostly your starting estimate":""}.${sm.notes.length?" "+sm.notes.map(n=>n.text).join(" "):""}`:`No hunts logged at ${sp.name} yet.`);
+  if(!rows.length)return;
+  const hd=el("tr");["Date","Guns","Ducks","Per gun","Forecast"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
+  for(const {s,e} of rows){const ed=LGED===e.date&&LGSP===s.id?" editing":"", tr=el("tr","lgMain"+ed), b=el("button","lgEd","Edit");b.type="button";b.setAttribute("aria-label","Edit the hunt on "+e.date+(many?" at "+s.name:""));
+    b.onclick=()=>lgEdit(e.date,s.id);
+    const d=e.date.slice(5).replace("-","/")+(yrs?"/"+e.date.slice(2,4):"");
+    [d,e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.score?bpgFor(e.score,sms[s.id],e.c).toFixed(1):""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr);
+    // second line under each hunt: the spot, that morning's weather, the notes. Wraps, so nothing hides off the side of a phone.
+    const r2=el("tr","lgMore"+ed), c2=el("td"), wx=wxLine(e);c2.colSpan=5;c2.appendChild(b);
+    if(many)c2.appendChild(el("b",null,s.name+". "));c2.appendChild(document.createTextNode(wx||"No weather on file for this morning."));
+    if(e.notes){c2.appendChild(el("br"));c2.appendChild(el("i",null,e.notes))}r2.appendChild(c2);t.appendChild(r2)}
+  const bw=logWeather(rows.map(r=>r.e)), wb=$("lgWx"); wb.textContent="";
+  if(rows.length>1&&bw.length){wb.appendChild(el("h3",null,"What weather has produced"));const ul=el("ul","list");
+    for(const x of bw)ul.appendChild(el("li",null,`${x.label}: ${x.pg.toFixed(1)} birds a gun (${x.n} hunt${x.n>1?"s":""})`));wb.appendChild(ul);
+    wb.appendChild(el("p","small muted","Averages from the hunts above. A couple of hunts is a hint, not a pattern."))}
+  lgFillWx(rows)}
+// Measured weather for logged hunts: once the morning is over, ask the Weather Service's nearest station what it read and keep
+// it with the hunt. The station list goes back about a week, so older hunts keep the forecast they were logged with.
+const WXTRY=new Set();
+async function lgFillWx(rows){const now=Date.now(); let got=false;
+  for(const {s,e} of rows){const k=s.id+"|"+e.date, tz=(S.last[s.id]&&S.last[s.id].tz)||(RES&&RES.tz)||undefined;
+    if((e.w&&e.w.src==="obs")||WXTRY.has(k)||typeof fetchObsMorning!=="function")continue;
+    let end;try{end=zonedMs(e.date,13,0,tz)}catch(x){continue}
+    if(now<end||now-end>7.5*864e5)continue; WXTRY.add(k);
+    try{const w=await fetchObsMorning(s.lat.toFixed(4),s.lon.toFixed(4),e.date,tz), cur=(S.log[s.id]||[]).find(x=>x.date===e.date);
+      if(w&&cur){cur.w=w;got=true}}catch(x){}}
+  if(got){persist();renderLog()}}
+// Edit a logged hunt: the form below the list loads it, Save changes replaces it, and the spot's numbers and checks rerun from the log.
+function lgSpot(){return (LGED&&S.spots.find(x=>x.id===LGSP))||spot()} // the spot the form saves to: the edited hunt's own spot, else the one showing
+function lgMode(date,sid){LGED=date;LGSP=date?sid||(spot()||{}).id:null;const ed=!!date, es=lgSpot();$("lgH").textContent=ed?"Edit hunt: "+date.slice(5).replace("-","/")+(es&&S.spots.length>1?" at "+es.name:""):"Add a hunt";$("lgAdd").textContent=ed?"Save changes":"Add hunt";
   $("lgCancel").hidden=!ed;$("lgDel").hidden=!ed;const sb=$("lgShareBox");if(sb&&ed)sb.hidden=true;else if(sb&&typeof member==="function")sb.hidden=!member()}
-function lgEdit(date){const sp=spot();if(!sp)return;const e=(S.log[sp.id]||[]).find(x=>x.date===date);if(!e)return;
-  $("lgDate").value=e.date;$("lgGuns").value=e.guns;$("lgBirds").value=e.birds;$("lgNotes").value=e.notes||"";lgMode(e.date);
+function lgEdit(date,sid){const sp=S.spots.find(x=>x.id===sid)||spot();if(!sp)return;const e=(S.log[sp.id]||[]).find(x=>x.date===date);if(!e)return;
+  $("lgDate").value=e.date;$("lgGuns").value=e.guns;$("lgBirds").value=e.birds;$("lgNotes").value=e.notes||"";lgMode(e.date,sp.id);
   $("lgMsg").textContent="Editing. Changes here stay in your log; a hunt already shared with members is not changed.";renderLog();$("lgH").scrollIntoView({behavior:"smooth",block:"start"})}
 function lgClear(){$("lgBirds").value="";$("lgNotes").value="";$("lgGuns").value=1;$("lgDate").value=todayIn(RES&&RES.tz);lgMode(null)}
 $("lgCancel").onclick=()=>{lgClear();$("lgMsg").textContent="";renderLog()};
-$("lgDel").onclick=()=>{const sp=spot();if(!sp||!LGED)return;if(!confirm("Delete the hunt on "+LGED+"?"))return;
+$("lgDel").onclick=()=>{const sp=lgSpot();if(!sp||!LGED)return;if(!confirm("Delete the hunt on "+LGED+"?"))return;
   S.log[sp.id]=(S.log[sp.id]||[]).filter(x=>x.date!==LGED);persist();lgClear();$("lgMsg").textContent="Deleted.";renderLog();render()};
-$("lgAdd").onclick=async()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
+$("lgAdd").onclick=async()=>{const sp=lgSpot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
   const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
   if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
   const old=LGED?(S.log[sp.id]||[]).find(x=>x.date===LGED):null, editing=!!old;
   // the forecast on file for that morning tunes birds per gun; an edit keeps the one it was logged with unless the date moved
-  const score=(S.scores[sp.id]||{})[date]||(old&&old.date===date?old.score:0)||0, c=(S.conds[sp.id]||{})[date]||(old&&old.date===date?old.c:null);
-  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date&&x.date!==LGED); l.push(Object.assign({date,guns,birds,score,notes:$("lgNotes").value.trim()},c?{c}:{})); S.log[sp.id]=l; persist();
+  const score=(S.scores[sp.id]||{})[date]||(old&&old.date===date?old.score:0)||0, c=(S.conds[sp.id]||{})[date]||(old&&old.date===date?old.c:null), w=(old&&old.date===date&&old.w&&old.w.src==="obs"?old.w:null)||(S.wx[sp.id]||{})[date]||(old&&old.date===date?old.w:null);
+  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date&&x.date!==LGED); l.push(Object.assign({date,guns,birds,score,notes:$("lgNotes").value.trim()},c?{c}:{},w?{w}:{})); S.log[sp.id]=l; persist();
   m.textContent=(editing?"Changes saved.":"Saved.")+(score?"":" No forecast on file for that date, so it will not tune the birds per gun estimate.");
   lgClear();renderLog();render();
   if(!editing&&typeof member==="function"&&member()&&$("lgShare").checked){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x}};

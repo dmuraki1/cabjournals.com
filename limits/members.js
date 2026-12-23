@@ -1,5 +1,5 @@
 "use strict";
-// Members: sign in with an emailed code, share hunts by zone, see where members are finding birds, keep spots on the account.
+// Members: sign in with a username and password (an emailed code only confirms a new account or resets a password), share hunts by zone, see where members are finding birds, keep spots on the account.
 // Privacy: a shared report carries only its zone (about 10 miles across), never the pin. Raw reports and saved spots are
 // readable only by their owner; other members get zone numbers and photos through server functions. The key below is the
 // public "publishable" key; the database's row rules are what keep data private.
@@ -30,13 +30,15 @@ async function api(path,opt){opt=opt||{};const t=await token(); if(!t)throw new 
 const rpc=(fn,args)=>api("/rest/v1/rpc/"+fn,{method:"POST",body:args});
 
 async function loadProfile(){if(!AUTH){PROF=null;return}
-  try{const j=await api("/rest/v1/profiles?select=display_name,is_subscriber&id=eq."+AUTH.uid);PROF=j&&j[0]||{is_subscriber:false}}catch(e){if(!AUTH)PROF=null}}
+  try{let j;try{j=await api("/rest/v1/profiles?select=display_name,username,is_subscriber&id=eq."+AUTH.uid)}catch(e){if(!AUTH)throw e;j=await api("/rest/v1/profiles?select=display_name,is_subscriber&id=eq."+AUTH.uid)} // no username column until accounts.sql is run
+    PROF=j&&j[0]||{is_subscriber:false}}catch(e){if(!AUTH)PROF=null}}
 
 // ---------- account screen ----------
 function renderAccount(){
-  const out=!AUTH; $("acOut").hidden=!out; $("acIn").hidden=out;
+  const out=!AUTH; $("acOut").hidden=!out; $("acIn").hidden=out; spotNote();
   if(out)return;
-  $("acWho").textContent=`Signed in as ${AUTH.email||"member"}.`;
+  $("acWho").textContent=`Signed in as ${PROF&&PROF.username||AUTH.email||"member"}${PROF&&PROF.username&&AUTH.email?" ("+AUTH.email+")":""}.`;
+  if(PROF&&document.activeElement!==$("acUser"))$("acUser").value=PROF.username||"";
   $("acStatus").textContent=!PROF?"Checking your membership...":member()?"Member: you can share hunts and see member reports.":"Not a member yet. The member beta is invite only: ask CAB Limits to turn on your account.";
   if(PROF&&document.activeElement!==$("acName"))$("acName").value=PROF.display_name||"";
   $("acPhone").checked=!!S.phoneOnly;
@@ -60,31 +62,155 @@ $("acDel").onclick=async()=>{const b=$("acDel"), m=$("acMsg");
     await rpc("delete_my_account",{}); saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();
     b.dataset.sure="";b.textContent="Delete my account";renderAccount();m.textContent="Your account and everything in it is deleted.";if(spot())run()}
   catch(e){m.textContent="Could not delete yet: "+e.message+". Try again with signal.";b.dataset.sure="";b.textContent="Delete my account"}};
-$("acSend").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim();
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){m.textContent="Enter your email address.";return}
-  m.textContent="Sending...";
-  try{await authCall("otp",{email,create_user:true});$("acCodeRow").hidden=false;$("acCode").focus();m.textContent=`Sent to ${email}. Tap the link in the email, or type the code if it has one. It can take a minute. Check spam too.`}
-  catch(e){m.textContent="Could not send the code: "+e.message}};
-$("acGo").onclick=async()=>{const m=$("acMsg"), email=$("acEmail").value.trim(), raw=$("acCode").value.trim(), code=raw.replace(/\D/g,"");
-  // Letters in the box mean a password. Only the app store review account has one: reviewers can't read our emails.
-  const pw=/[^\d\s-]/.test(raw);
-  if(!pw&&code.length<6){m.textContent="Enter the code from the email.";return}
-  m.textContent="Signing in...";
-  try{keep(await authCall(pw?"token?grant_type=password":"verify",pw?{email,password:raw}:{type:"email",email,token:code}));m.textContent="";$("acCode").value="";$("acCodeRow").hidden=true;
-    await loadProfile();await syncSpots();renderAccount();POOLC={};if(member()){memRun();if(spot())run()}}
-  catch(e){m.textContent="That code did not work: "+e.message}};
+// ---------- sign up, sign in, set or reset a password ----------
+// Username and password every time. An emailed code is used only once to confirm a new account's email, and to set
+// or reset a password. If the database has not had limits/backend/accounts.sql run yet, sign-in by email still works.
+const auMsg=t=>{$("acMsg").textContent=t||""};
+function auTab(up){$("auUp").hidden=!up;$("auIn").hidden=up;$("auUpTab").setAttribute("aria-selected",up);$("auInTab").setAttribute("aria-selected",!up);auMsg("")}
+$("auUpTab").onclick=()=>auTab(true); $("auInTab").onclick=()=>auTab(false);
+$("suShow").onchange=()=>{$("suPass").type=$("suShow").checked?"text":"password"};
+const emailOk=e=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+const friendly=m=>/invalid login|invalid_grant/i.test(m)?"Wrong username, email or password. If you signed in with an emailed code before, tap No password yet to set one.":/not confirmed/i.test(m)?"Finish sign-up with the code we emailed first.":/rate|too many|security purposes/i.test(m)?"Too many tries. Wait a few minutes and try again.":/weak|pwned|leaked/i.test(m)?"Pick a stronger password.":m;
+const anonRpc=async(fn,args)=>{const r=await fetch(SB+"/rest/v1/rpc/"+fn,{method:"POST",headers:{apikey:SBKEY,"Content-Type":"application/json"},body:JSON.stringify(args)});
+  const j=await r.json().catch(()=>null); if(!r.ok){const e=new Error((j&&j.message)||("server error "+r.status));e.missing=r.status===404||!!(j&&/PGRST202/.test(j.code||""));throw e} return j};
+async function setPassword(tok,pw){const r=await fetch(SB+"/auth/v1/user",{method:"PUT",headers:{apikey:SBKEY,Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify({password:pw})});
+  const j=await r.json().catch(()=>({})); if(!r.ok)throw new Error(j.msg||j.message||("error "+r.status))}
+async function signedIn(j,note){keep(j); for(const id of ["suPass","siPass","rsPass","suCode","rsCode"])$(id).value=""; $("rsBox").hidden=true;$("rsCodeRow").hidden=true;$("suCodeRow").hidden=true;auTab(false);
+  const m=$("acMsg"), nLog=()=>Object.values(S.log||{}).reduce((n,l)=>n+(l?l.length:0),0), had=S.spots.length, hadL=nLog(); m.textContent="Signing in...";
+  await loadProfile();
+  if(PROF&&!PROF.username&&j.user&&j.user.user_metadata&&j.user.user_metadata.username){ // the name picked at sign-up, if the account does not carry it yet
+    try{const u=normUser(j.user.user_metadata.username);await api("/rest/v1/profiles?id=eq."+AUTH.uid,{method:"PATCH",body:{username:u}});PROF.username=u}catch(e){}}
+  const ok=await syncSpots();renderAccount();POOLC={};if(member()){memRun();if(spot())run()}
+  const got=S.spots.length-had, gotL=nLog()-hadL, hunts=gotL>0?`${gotL} logged hunt${gotL===1?"":"s"}`:"", too=STATE_AT?" Your hunt log and settings are kept there too.":"";
+  m.textContent=(note||"")+(!ok?"Signed in, but your spots could not be checked just now. They will be checked the next time the app opens with signal."
+    :got>0?`Signed in. ${got} saved spot${got===1?"":"s"}${hunts?" and "+hunts:""} came back from your account. Tap the spot name at the top to switch.${hunts?"":too}`
+    :hunts?`Signed in. ${hunts} came back from your account.`
+    :S.spots.length?"Signed in. Your spots"+(STATE_AT?", hunt log and settings":"")+" are saved to your account.":"Signed in. No spots on this account yet: pick one on the Spot tab and it is saved to your account.")}
+async function verifyCode(email,code){ // the sign-up code checks as "email" on current Supabase and "signup" on older settings
+  try{return await authCall("verify",{type:"email",email,token:code})}catch(e){return await authCall("verify",{type:"signup",email,token:code})}}
+$("auUp").onsubmit=async ev=>{ev.preventDefault();
+  const u=normUser($("suUser").value), email=$("suEmail").value.trim(), pw=$("suPass").value;
+  const bad=usernameProblem(u)||(!emailOk(email)&&"Enter your email address.")||passwordProblem(pw,u); if(bad){auMsg(bad);return}
+  auMsg("Creating your account...");
+  try{let taken=false; try{taken=await anonRpc("username_taken",{u})}catch(e){if(!e.missing)throw e}
+    if(taken){auMsg("That username is taken. Pick another.");return}
+    const j=await authCall("signup",{email,password:pw,data:{username:u}});
+    if(j.access_token){await signedIn(j);return}
+    const usr=j.user||j; if(usr&&Array.isArray(usr.identities)&&!usr.identities.length){auMsg("That email already has an account. Sign in, or tap No password yet on the Sign in tab to set one.");return}
+    $("suCodeRow").hidden=false; $("suCode").focus(); auMsg(`Code sent to ${email}. It can take a minute.`)}
+  catch(e){auMsg("Could not create the account: "+friendly(e.message))}};
+$("suVerify").onclick=async()=>{const email=$("suEmail").value.trim(), code=$("suCode").value.replace(/\D/g,"");
+  if(code.length<6){auMsg("Enter the code from the email.");return}
+  auMsg("Checking the code...");
+  try{await signedIn(await verifyCode(email,code))}catch(e){auMsg("That code did not work: "+friendly(e.message))}};
+$("auIn").onsubmit=async ev=>{ev.preventDefault();
+  const who=$("siUser").value.trim(), pw=$("siPass").value; if(!who||!pw){auMsg("Enter your username or email, and your password.");return}
+  auMsg("Signing in...");
+  try{let email=who;
+    if(!who.includes("@")){
+      try{email=await anonRpc("login_email",{u:normUser(who),pw})}catch(e){if(e.missing){auMsg("Signing in by username is not switched on yet. Use your email with your password for now.");return}throw e}
+      if(!email){auMsg("Wrong username or password. Five misses locks the name for 15 minutes. If you signed in with an emailed code before, tap No password yet to set one.");return}}
+    await signedIn(await authCall("token?grant_type=password",{email,password:pw}))}
+  catch(e){const m=friendly(e.message);auMsg(m);
+    if(/code we emailed/.test(m)&&who.includes("@")){auTab(true);$("suEmail").value=who;$("suCodeRow").hidden=false;
+      try{await authCall("resend",{type:"signup",email:who});auMsg("Finish sign-up: we just emailed you a new code.")}catch(x){auMsg(m)}}}};
+$("rsOpen").onclick=()=>{$("rsBox").hidden=false;const w=$("siUser").value.trim();if(w.includes("@"))$("rsEmail").value=w;$("rsEmail").focus()};
+$("rsSend").onclick=async()=>{const email=$("rsEmail").value.trim(); if(!emailOk(email)){auMsg("Enter the email on your account.");return}
+  auMsg("Sending...");
+  try{await authCall("otp",{email,create_user:false})}catch(e){if(/rate|too many|security purposes/i.test(e.message)){auMsg(friendly(e.message));return}}
+  $("rsCodeRow").hidden=false; $("rsCode").focus(); auMsg(`If ${email} has an account, a code is on its way. Check spam too.`)};
+$("rsGo").onclick=async()=>{const email=$("rsEmail").value.trim(), code=$("rsCode").value.replace(/\D/g,""), pw=$("rsPass").value;
+  if(code.length<6){auMsg("Enter the code from the email.");return}
+  const bad=passwordProblem(pw); if(bad){auMsg(bad);return}
+  auMsg("Checking the code...");
+  let j; try{j=await authCall("verify",{type:"email",email,token:code})}catch(e){auMsg("That code did not work: "+friendly(e.message));return}
+  let note="Password set. "; try{await setPassword(j.access_token,pw)}catch(e){note="The new password did not save ("+friendly(e.message)+"). Set it below under New password. "}
+  await signedIn(j,note)};
+$("acSaveUser").onclick=async()=>{const m=$("acUserMsg"), u=normUser($("acUser").value), bad=usernameProblem(u); if(bad){m.textContent=bad;return}
+  try{await api("/rest/v1/profiles?id=eq."+AUTH.uid,{method:"PATCH",body:{username:u}});PROF.username=u;m.textContent="Saved. Sign in with "+u+" or your email.";renderAccount()}
+  catch(e){m.textContent=/duplicate|unique/.test(e.message)?"That username is taken. Pick another.":/username|column|schema/i.test(e.message)?"Usernames are not switched on yet. Sign in with your email for now.":"Could not save: "+e.message}};
+$("acSavePw").onclick=async()=>{const m=$("acPwMsg"), pw=$("acPw").value, bad=passwordProblem(pw,PROF&&PROF.username); if(bad){m.textContent=bad;return}
+  try{const t=await token(); if(!t)throw new Error("signed out"); await setPassword(t,pw); $("acPw").value=""; m.textContent="Password set. Use it the next time you sign in."}
+  catch(e){m.textContent="Could not set it: "+friendly(e.message)}};
 $("acOutBtn").onclick=async()=>{try{const t=await token();if(t)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{apikey:SBKEY,Authorization:"Bearer "+t}})}catch(e){}
-  saveAuth(null);PROF=null;POOLC={};for(const s of S.spots)delete s.cid;persist();renderAccount();if(spot())run()};
+  saveAuth(null);PROF=null;POOLC={};STATE_AT=0;STATE_ERR=false;for(const s of S.spots)delete s.cid;persist();renderAccount();if(spot())run()};
 $("acSaveName").onclick=async()=>{const m=$("acNameMsg"), name=$("acName").value.trim().slice(0,40);
   try{await api("/rest/v1/profiles?id=eq."+AUTH.uid,{method:"PATCH",body:{display_name:name||null}});PROF.display_name=name;m.textContent="Saved."}
   catch(e){m.textContent="Could not save: "+e.message}};
 $("acPhone").onchange=async()=>{const m=$("acPhoneMsg"); S.phoneOnly=$("acPhone").checked; persist();
-  if(S.phoneOnly){m.textContent="Removing your spots from your account...";
-    try{await api("/rest/v1/saved_spots?user_id=eq."+AUTH.uid,{method:"DELETE"});for(const s of S.spots)delete s.cid;persist();m.textContent="Done. Your spots now live only on this phone."}
+  if(S.phoneOnly){m.textContent="Removing your spots and hunt log from your account...";
+    try{await api("/rest/v1/saved_spots?user_id=eq."+AUTH.uid,{method:"DELETE"});try{await api("/rest/v1/app_state?user_id=eq."+AUTH.uid,{method:"DELETE"})}catch(e){}STATE_AT=0;for(const s of S.spots)delete s.cid;persist();m.textContent="Done. Your spots and hunt log now live only on this phone.";spotNote()}
     catch(e){m.textContent="Could not remove them yet: "+e.message+". Try again with signal."}}
-  else{m.textContent="Copying your spots to your account...";await syncSpots();m.textContent="Done. Your spots will follow you to any phone you sign in on."}};
+  else{m.textContent="Copying your spots and hunt log to your account...";await syncSpots();m.textContent="Done. Your spots and hunt log will follow you to any phone you sign in on."}};
+
+// ---------- hunt log, bird reports, spot settings and How numbers on the account ----------
+// Everything is merged with the account copy (core.js mergeSpotState), then the merged result is written back.
+// The account keys each spot by its saved_spots id, so the same spot lines up across phones.
+const stamps=()=>{const t=S.stamp=S.stamp||{};for(const k of ["e","del","prefs","rep"])t[k]=t[k]||{};return t};
+let SNAP=snapOf0(), STATE_OFF=false, STATE_AT=0, STATE_ERR=false, PUSH_T=null, APPLYING=false;
+function snapOf0(){try{return snapOf()}catch(e){return null}}
+function snapOf(){const o={w:JSON.stringify(S.weights||null),s:{}};
+  for(const sp of S.spots){const l={};for(const e of S.log[sp.id]||[])if(e&&e.date)l[e.date]=JSON.stringify(e);
+    o.s[sp.id]={l,p:JSON.stringify(S.prefs[sp.id]||null),r:JSON.stringify(S.reports[sp.id]||null)}}
+  return o}
+// Called from persist(): compares with the last look and time-stamps whatever the hunter just changed.
+function stampChanges(){const now=Date.now(), cur=snapOf(), t=stamps(); let ch=false;
+  if(SNAP&&!APPLYING){
+    if(cur.w!==SNAP.w){t.weights=now;ch=true}
+    for(const id in cur.s){const c=cur.s[id], o=SNAP.s[id]||{l:{},p:"null",r:"null"};
+      for(const dt in c.l)if(c.l[dt]!==o.l[dt]){(t.e[id]=t.e[id]||{})[dt]=now;if(t.del[id])delete t.del[id][dt];ch=true}
+      for(const dt in o.l)if(!(dt in c.l)){(t.del[id]=t.del[id]||{})[dt]=now;if(t.e[id])delete t.e[id][dt];ch=true}
+      if(c.p!==o.p){t.prefs[id]=now;ch=true}
+      if(c.r!==o.r){t.rep[id]=now;ch=true}}}
+  for(const k of ["e","del","prefs","rep"])for(const id in t[k])if(!cur.s[id])delete t[k][id]; // spots that were removed
+  SNAP=cur; if(ch){clearTimeout(PUSH_T);PUSH_T=setTimeout(syncState,3000)}}
+const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,i)=>(o[i]=x[i],o),{}):x); // the server hands keys back in its own order
+const partOf=sp=>{const t=stamps();return {log:S.log[sp.id]||[],t:t.e[sp.id]||{},del:t.del[sp.id]||{},prefs:S.prefs[sp.id]||null,prefsAt:t.prefs[sp.id]||0,rep:S.reports[sp.id]||null,repAt:t.rep[sp.id]||0}};
+function applyPart(sp,m){const t=stamps(), id=sp.id, set=(o,v)=>{if(v&&(Array.isArray(v)?v.length:Object.keys(v).length))o[id]=v;else delete o[id]};
+  set(S.log,m.log);set(t.e,m.t);set(t.del,m.del);set(S.prefs,m.prefs);set(S.reports,m.rep);
+  if(m.prefsAt)t.prefs[id]=m.prefsAt; if(m.repAt)t.rep[id]=m.repAt}
+async function syncState(){
+  if(!AUTH||S.phoneOnly||STATE_OFF)return false;
+  try{
+    const rows=await api("/rest/v1/app_state?select=data"), cloud=(rows&&rows[0]&&rows[0].data)||{}, cs=cloud.spots||{}, before=JSON.stringify(snapOf()), t=stamps();
+    const out={v:1,spots:{}}, now=Date.now(), gone=S.gone||[];
+    for(const c in cs)if(!gone.includes(c))out.spots[c]=cs[c]; // a spot this phone has not picked up yet keeps its log
+    for(const sp of S.spots){if(!sp.cid)continue; const m=mergeSpotState(partOf(sp),cs[sp.cid],now); out.spots[sp.cid]=m; APPLYING=true; applyPart(sp,m)}
+    const lw=t.weights||0, cw=cloud.weightsAt||0;
+    if(cw>lw||(cw===lw&&!S.weights&&cloud.weights)){S.weights=cloud.weights||null;t.weights=cw}
+    out.weights=S.weights||null; out.weightsAt=t.weights||0;
+    APPLYING=true; persist(); APPLYING=false;
+    if(stable(out)!==stable({v:cloud.v,spots:cs,weights:cloud.weights||null,weightsAt:cloud.weightsAt||0}))
+      await api("/rest/v1/app_state?on_conflict=user_id",{method:"POST",body:{user_id:AUTH.uid,data:out,updated_at:new Date().toISOString()},headers:{Prefer:"resolution=merge-duplicates,return=minimal"}});
+    if(gone.length){delete S.gone;persist()}
+    STATE_AT=Date.now(); STATE_ERR=false;
+    if(JSON.stringify(snapOf())!==before){ // the account had something this phone did not: show it
+      render(); if(typeof renderLog==="function")renderLog(); if(typeof renderWeights==="function")renderWeights(); if(spot()){RES=null;run()}}
+    return true;
+  }catch(e){APPLYING=false; if(/app_state|schema cache/i.test(e.message||""))STATE_OFF=true; else STATE_ERR=true; return false}
+  finally{spotNote()}}
+window.addEventListener("online",()=>{if(STATE_ERR)syncState()});
 
 // ---------- saved spots on the account ----------
+// Says plainly where the saved spots live. A phone's browser storage is not safe keeping: iPhones clear it for sites left
+// unopened, and every browser, home-screen copy and in-app link has its own. The account is what brings spots back.
+function spotNote(){const n=$("spotNote"), k=$("spotKeep"), b=$("backBox"), ln=$("logNote"), lk=$("logKeep"); if(b)b.hidden=!!AUTH; if(!n)return;
+  const tot=S.spots.length, up=S.spots.filter(s=>s.cid).length, who=AUTH&&AUTH.email?" ("+AUTH.email+")":"";
+  if(!AUTH){n.textContent="These spots are only in this browser on this phone. If the phone clears them, or you open the app somewhere else, they are gone. Sign in to keep them on your account. Nobody else sees where you hunt.";k.hidden=false;
+    if(ln){ln.textContent="Your hunt log is only in this browser on this phone. Sign in to keep it on your account.";lk.hidden=false}return}
+  k.hidden=true; if(lk)lk.hidden=true;
+  n.textContent=S.phoneOnly?"On this phone only, by your choice (Birds tab, Your account). They will not come back on another phone or browser."
+    :up>=tot?`Saved to your account${who}. Sign in on any phone or browser and they come back. Private to you.`
+    :`${up} of ${tot} saved to your account so far. The rest are sent the next time the app opens with signal.`;
+  if(ln)ln.textContent=S.phoneOnly?"Your hunt log is on this phone only, by your choice (Birds tab, Your account)."
+    :STATE_OFF?"Your hunt log is on this phone. Saving it to your account is not switched on yet."
+    :STATE_AT?`Your hunt log, bird reports and settings are saved to your account${who}. Private to you.`
+    :STATE_ERR?"Your hunt log is on this phone. It could not reach your account just now and will try again with signal."
+    :"Checking your account for your hunt log..."}
+function toSignIn(why){show("birds");$("acMsg").textContent=why;auTab(false);$("acMsg").textContent=why;const e=$("siUser");if(e){e.scrollIntoView({block:"center"});e.focus()}}
+$("backBtn").onclick=()=>toSignIn("Sign in and your spots come back. If you used an emailed code before, tap No password yet to set a password once.");
+$("spotKeep").onclick=()=>toSignIn("Sign in and your spots are copied to your account.");
+$("logKeep").onclick=()=>toSignIn("Sign in and your hunt log is copied to your account.");
 async function syncSpots(){
   if(!AUTH||S.phoneOnly)return;
   try{
@@ -95,13 +221,15 @@ async function syncSpots(){
     if(!S.active&&S.spots[0])S.active=S.spots[0].id;
     persist(); render(); if(typeof renderSpots==="function")renderSpots();
     if(spot()&&!RES)run();
-  }catch(e){}}
+    await syncState(); // spots first, so the log lines up with them
+    return true;
+  }catch(e){return false}finally{spotNote()}}
 async function cloudSpotSaved(sp,quiet){if(!AUTH||S.phoneOnly)return;
   const body={name:sp.name.slice(0,60),lat:sp.lat,lon:sp.lon};
   try{if(sp.cid)await api("/rest/v1/saved_spots?id=eq."+sp.cid,{method:"PATCH",body});
     else{const j=await api("/rest/v1/saved_spots",{method:"POST",body,headers:{Prefer:"return=representation"}});sp.cid=j&&j[0]&&j[0].id}
-    if(!quiet)persist()}catch(e){}}
-async function cloudSpotRemoved(sp){if(!AUTH||S.phoneOnly||!sp.cid)return;try{await api("/rest/v1/saved_spots?id=eq."+sp.cid,{method:"DELETE"})}catch(e){}}
+    if(!quiet){persist();spotNote();syncState()}}catch(e){}}
+async function cloudSpotRemoved(sp){if(!AUTH||S.phoneOnly||!sp.cid)return;(S.gone=S.gone||[]).push(String(sp.cid));persist();clearTimeout(PUSH_T);PUSH_T=setTimeout(syncState,3000);try{await api("/rest/v1/saved_spots?id=eq."+sp.cid,{method:"DELETE"})}catch(e){}}
 
 // ---------- member reports in the forecast ----------
 async function memberPool(sp,today){
@@ -167,7 +295,7 @@ async function loadFeed(zones,today){const box=$("feed"); box.textContent="";
 (async()=>{
   if(LINKUSER){try{const r=await fetch(SB+"/auth/v1/user",{headers:{apikey:SBKEY,Authorization:"Bearer "+AUTH.at}}),u=await r.json();
       if(!r.ok||!u.id)throw new Error("link");saveAuth(Object.assign(AUTH,{uid:u.id,email:u.email}));show("birds")}
-    catch(e){AUTH=null;saveAuth(null);$("acMsg").textContent="That sign-in link did not work or has expired. Ask for a new one."}}
+    catch(e){AUTH=null;saveAuth(null);$("acMsg").textContent="That sign-in link did not work or has expired. Sign in with your password."}}
   if(!AUTH){renderAccount();return}
   await loadProfile(); renderAccount(); await syncSpots();
   if(member()&&spot()){POOLC={};run()}})();
