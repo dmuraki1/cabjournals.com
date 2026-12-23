@@ -120,13 +120,19 @@ function scorePush(date,north,wx){
   const ct=cold==null?"":`; low of ${Math.round(cold)}°F about 275 miles north in the last 3 nights${cold<=20?" (freeze-up up north, birds get pushed down)":cold<=30?" (getting cold up north)":" (mild up north, no push)"}`;
   return {s:Math.max(fresh,inc,coldS),why:`${ft}; ${it}${ct}.`,storm:best,next:nx};
 }
-function combine(f){
-  let tot=0,wsum=0; for(const k in WEIGHTS){if(f[k]){tot+=f[k].s*WEIGHTS[k];wsum+=WEIGHTS[k]}}
+function combine(f,W){W=W||WEIGHTS;
+  let tot=0,wsum=0; for(const k in WEIGHTS){if(f[k]){tot+=f[k].s*W[k];wsum+=W[k]}}
   return {score:wsum?Math.round(100*tot/wsum):null, coverage:wsum};
 }
 const grade=s=>s>=80?["Go. Top-tier morning","g"]:s>=65?["Good","g"]:s>=50?["Fair","o"]:s>=35?["Slow","o"]:["Tough. Sleep in?","b"];
 const WEATHER_ONLY_CAP=75; // without a bird report the best a morning can grade is "Good", never "Go"
 const WEIGHTS={local:23,push:11,wind:20,sky:11,front:4,moon:5};
+// A hunter can set their own points for each factor on the How tab. Anything missing or out of range falls back to the
+// stock number, and all zeros falls back to the whole stock set, so a bad entry can never blank the forecast.
+const WEIGHT_MAX=40;
+function weightsOf(w){const o={...WEIGHTS}; if(w&&typeof w==="object")for(const k in WEIGHTS){const v=w[k]==null||w[k]===""?NaN:Math.round(+w[k]);if(isFinite(v)&&v>=0&&v<=WEIGHT_MAX)o[k]=v}
+  return Object.keys(o).some(k=>o[k]>0)?o:{...WEIGHTS}}
+const isDefaultWeights=w=>{const o=weightsOf(w);return Object.keys(WEIGHTS).every(k=>o[k]===WEIGHTS[k])};
 const NAMES={local:"Birds around (your report or members\u2019)",push:"Storm cycle and push from the north",wind:"Wind",sky:"Fog and sun",front:"Front and pressure",moon:"Moon"};
 // Wind scale: light 0-5 mph, medium 6-10, strong 11+. Points step up by category. North wind gets a small bonus.
 function scoreWind(m,P){
@@ -226,13 +232,13 @@ function prepMorning(d,wx,alerts){
 }
 // Whole-day forecast for one date. rep = the hunter's own bird report or null.
 // pool = other members' reports near this spot (see poolRead) or null. Your own report wins over the pool.
-function scoreDay(d,wx,north,rep,alerts,pool,P){
+function scoreDay(d,wx,north,rep,alerts,pool,P,W){W=weightsOf(W);
   const ds=Object.keys(wx).sort(), i=ds.indexOf(d), prev=wx[ds[i-1]], m=prepMorning(d,wx,alerts);
   const own=scoreLocal(rep,d,wx,north), pr=own?null:poolRead(pool,d,wx,north);
   const f={local:own||pr,push:scorePush(d,north,wx),wind:scoreWind(m,P),sky:scoreSky(m,P),front:prev&&m.p7!=null&&prev.p7!=null?scoreFront(m,prev,P):null,moon:scoreMoon(new Date(d+"T06:00"))};
   // No live bird report: assume average birds (not "missing", which let weather alone run to 90+) and cap the day.
   // Capped unless there is your own report or a full pool (3+ members in your zone). A thin pool still moves the score.
-  const weatherOnly=!f.local, capped=weatherOnly||(pr&&!pr.full), c=combine(weatherOnly?{...f,local:{s:LEVELS.average.s}}:f); let score=c.score, note="";
+  const weatherOnly=!f.local, capped=weatherOnly||(pr&&!pr.full), c=combine(weatherOnly?{...f,local:{s:LEVELS.average.s}}:f,W); let score=c.score, note="";
   if(f.local&&f.local.s<.55)score=Math.round(score*(.6+.4*f.local.s/.55));
   if(capped&&score>WEATHER_ONLY_CAP)score=WEATHER_ONLY_CAP;
   if(weatherOnly){const old=rep&&LEVELS[rep.lvl]&&DD(rep.d,d)>6;
@@ -242,7 +248,7 @@ function scoreDay(d,wx,north,rep,alerts,pool,P){
   // A storm landing after the bird report can push birds in or out: show a range sized by the storm.
   let low=null,high=null;
   const e=own?stormEvents(wx,north).filter(e=>e.peak>=rep.d&&e.peak<=d&&DD(e.peak,d)<=3).pop():null;
-  if(e){const sc=s=>{const g={...f,local:{s}};let x=Math.round(combine(g).score*(s<.55?.6+.4*s/.55:1));return f.sky.cap!=null?Math.min(x,f.sky.cap):x};
+  if(e){const sc=s=>{const g={...f,local:{s}};let x=Math.round(combine(g,W).score*(s<.55?.6+.4*s/.55:1));return f.sky.cap!=null?Math.min(x,f.sky.cap):x};
     low=sc(Math.min(f.local.s,.5-.3*e.size/5));high=sc(.5+.3*e.size/5);if(high<score+3){low=high=null}else note+=` The ${e.when} storm could push birds in or out.`}
   return {date:d,score,coverage:c.coverage,weatherOnly,note:note.trim(),low,high,f,m,c:condTags(m,prev)};
 }
@@ -361,11 +367,11 @@ function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42
 // ---------- five mornings and good-morning alerts ----------
 // The next five mornings from the raw feeds. After noon today's morning is over, so the list starts tomorrow.
 // Used by the web app and by the phone app's background check, so both show the same numbers.
-function forecastDays(model,nws,north,rep,pool,nowMs,prefs){
+function forecastDays(model,nws,north,rep,pool,nowMs,prefs,weights){
   const tz=model.tz||(nws&&nws.tz), rows=mergeNws(model.rows,nws&&nws.grid,tz), wx=buildDays(rows);
   const dates=Object.keys(wx).sort(), nowKey=localKey(new Date(nowMs),tz), today=nowKey.slice(0,10), late=+nowKey.slice(11,13)>=12;
   const i0=Math.max(1,dates.indexOf(today)+(late?1:0)), days=[];
-  for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north||{},rep,nws&&nws.alerts,pool,prefs);
+  for(const d of dates.slice(i0,i0+5)){const r=scoreDay(d,wx,north||{},rep,nws&&nws.alerts,pool,prefs,weights);
     days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
       f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
       c:r.c,wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
@@ -403,4 +409,21 @@ function morningAlerts(spots,nowMs,opt){
       body:`About ${b.toFixed(1)} birds a gun, 6 AM to noon${b>=lim-1?", limit possible":""}.${wind}${d.weatherOnly?" Weather only, no bird report.":""}`})}
   return {alerts:out,cancel};
 }
-if(typeof module!=="undefined")module.exports={prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// ---------- keeping the hunt log and settings on the account ----------
+// Two copies of one spot's data (this phone's and the account's) are merged, never overwritten, so an empty new browser
+// can't wipe the account and a phone that was offline can't lose its hunts.
+// One copy: {log:[entries], t:{date:ms changed}, del:{date:ms deleted}, prefs, prefsAt:ms, rep, repAt:ms}.
+// Log: each hunt day stands on its own. The later change wins; a delete wins only over an older copy of that day.
+// Settings and the bird report: the later change wins; with no times on either side, a copy that has one beats a copy that has none.
+const TOMB_MS=400*864e5;
+function mergeLog(a,b,now){a=a||{};b=b||{}; const del={}, pick={}, t={}, log=[];
+  for(const src of [a.del||{},b.del||{}])for(const d in src)if(!(del[d]>=src[d]))del[d]=src[d];
+  for(const src of [a,b])for(const e of src.log||[]){if(!e||!e.date)continue;const st=(src.t||{})[e.date]||0;if(!pick[e.date]||st>pick[e.date].st)pick[e.date]={e,st}}
+  for(const d in pick){if((del[d]||0)>pick[d].st)continue; log.push(pick[d].e); if(pick[d].st)t[d]=pick[d].st; delete del[d]}
+  if(now)for(const d in del)if(now-del[d]>TOMB_MS)delete del[d];
+  log.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0); return {log,t,del}}
+function mergeSpotState(a,b,now){const o=mergeLog(a,b,now);
+  for(const k of ["prefs","rep"]){const ka=k+"At", sa=(a&&a[ka])||0, sb=(b&&b[ka])||0, va=a&&a[k]!=null?a[k]:null, vb=b&&b[k]!=null?b[k]:null;
+    o[k]=sb>sa||(sb===sa&&va==null)?vb:va; o[ka]=Math.max(sa,sb)}
+  return o}
+if(typeof module!=="undefined")module.exports={mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
