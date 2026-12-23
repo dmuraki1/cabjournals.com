@@ -23,6 +23,7 @@
   <div class="wrap bar">
     <div class="brand"><img src="logo-mark.png" alt="CAB Limits" width="64" height="44"><span>Hunt<br>forecast</span></div>
     <button class="spotbtn" id="spotBtn" type="button" aria-label="Change spot" aria-haspopup="true" aria-expanded="false"><span id="spotName">Pick a spot</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="acctbtn" id="acctBtn" type="button" aria-label="Account: sign in or create one"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1-4.5 4-6 8-6s7 1.5 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <div class="spotmenu" id="spotMenu" hidden></div>
   </div>
 </header>
@@ -219,8 +220,9 @@
     </div>
     <div class="panel">
       <h2>Your account</h2>
+      <p id="acMsg" class="notice" role="status"></p>
       <div id="acOut">
-        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with your username and password. Signing in also keeps your saved spots, hunt log, bird reports and settings on your account, so they come back on any phone or browser.</p>
+        <p class="muted">An account keeps your saved spots, hunt log, bird reports and settings, so they come back on any phone or browser. Free. Sign in with your username and password.</p>
         <div class="seg" role="tablist" aria-label="Account">
           <button type="button" id="auInTab" role="tab" aria-selected="true">Sign in</button>
           <button type="button" id="auUpTab" role="tab" aria-selected="false">Create account</button>
@@ -228,9 +230,10 @@
         <form id="auIn" class="auf" autocomplete="on" novalidate>
           <label for="siUser">Username or email<input id="siUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
           <label for="siPass">Password<input id="siPass" type="password" autocomplete="current-password" maxlength="72"></label>
+          <label class="chk"><input id="siShow" type="checkbox"> Show password</label>
           <div class="row"><button class="btn" id="siGo" type="submit">Sign in</button><button class="btn ghost" id="rsOpen" type="button">No password yet, or forgot it</button></div>
           <div id="rsBox" hidden>
-            <p class="small">One time only: we email you a code, you pick a password, and from then on you sign in with the password. Accounts made with an emailed code before use this to set their first password.</p>
+            <p class="small">One time only: we email you a code, you type it here and pick a password. From then on you sign in with the password. Accounts made with an emailed code before use this to set their first password.</p>
             <label for="rsEmail">Email on the account<input id="rsEmail" type="email" autocomplete="email" inputmode="email"></label>
             <div class="row"><button class="btn ghost" id="rsSend" type="button">Email me a code</button></div>
             <div id="rsCodeRow" hidden>
@@ -249,11 +252,12 @@
           <label class="chk"><input id="suShow" type="checkbox"> Show password</label>
           <div class="row"><button class="btn" id="suGo" type="submit">Create account</button></div>
           <div id="suCodeRow" hidden>
-            <p class="small">We emailed a 6 digit code to confirm your email. This is the only time you need one. Check spam too.</p>
+            <p class="small">We emailed you a code to confirm your email. Type it here. This is the only time you need one. Check spam too.</p>
             <div class="row">
               <label class="grow" for="suCode">Code<input id="suCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
               <button class="btn" id="suVerify" type="button">Finish</button>
             </div>
+            <button class="btn ghost" id="suAgain" type="button">Send a new code</button>
           </div>
         </form>
       </div>
@@ -284,7 +288,6 @@
           <button class="btn danger" id="acDel" type="button">Delete my account</button>
         </div>
       </div>
-      <p id="acMsg" class="small muted"></p>
       <p class="small"><a href="privacy.html">Privacy and terms</a></p>
     </div>
   </section>
