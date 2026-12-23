@@ -15,13 +15,13 @@ const isoDay=(d,n)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);retur
 
 async function authCall(path,body){
   const r=await fetch(SB+"/auth/v1/"+path,{method:"POST",headers:{apikey:SBKEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
-  const j=await r.json().catch(()=>({})); if(!r.ok)throw new Error(j.msg||j.error_description||j.message||("sign-in error "+r.status)); return j}
+  const j=await r.json().catch(()=>({})); if(!r.ok){const e=new Error(j.msg||j.error_description||j.message||("sign-in error "+r.status));e.status=r.status;throw e} return j}
 const keep=j=>saveAuth({at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,uid:j.user&&j.user.id,email:j.user&&j.user.email});
 async function token(){
   if(!AUTH)return null;
   if(Date.now()<AUTH.exp-60000)return AUTH.at;
   try{keep(await authCall("token?grant_type=refresh_token",{refresh_token:AUTH.rt}));return AUTH.at}
-  catch(e){if(navigator.onLine!==false){saveAuth(null);PROF=null}return null}}
+  catch(e){if(e.status>=400&&e.status<500&&e.status!==429&&e.status!==408){saveAuth(null);PROF=null}return null}} // only a real refusal signs out: weak signal at the blind must not lock the hunt log
 async function api(path,opt){opt=opt||{};const t=await token(); if(!t)throw new Error("signed out");
   const r=await fetch(SB+path,{method:opt.method||"GET",headers:Object.assign({apikey:SBKEY,Authorization:"Bearer "+t},opt.body&&!(opt.body instanceof Blob)?{"Content-Type":"application/json"}:{},opt.headers||{}),
     body:opt.body instanceof Blob?opt.body:opt.body!=null?JSON.stringify(opt.body):undefined});
@@ -194,23 +194,32 @@ window.addEventListener("online",()=>{if(STATE_ERR)syncState()});
 // ---------- saved spots on the account ----------
 // Says plainly where the saved spots live. A phone's browser storage is not safe keeping: iPhones clear it for sites left
 // unopened, and every browser, home-screen copy and in-app link has its own. The account is what brings spots back.
-function spotNote(){const n=$("spotNote"), k=$("spotKeep"), b=$("backBox"), ln=$("logNote"), lk=$("logKeep"); if(b)b.hidden=!!AUTH; if(!n)return;
+function spotNote(){logGate(); const n=$("spotNote"), k=$("spotKeep"), b=$("backBox"), ln=$("logNote"); if(b)b.hidden=!!AUTH; if(!n)return;
   const tot=S.spots.length, up=S.spots.filter(s=>s.cid).length, who=AUTH&&AUTH.email?" ("+AUTH.email+")":"";
-  if(!AUTH){n.textContent="These spots are only in this browser on this phone. If the phone clears them, or you open the app somewhere else, they are gone. Sign in to keep them on your account. Nobody else sees where you hunt.";k.hidden=false;
-    if(ln){ln.textContent="Your hunt log is only in this browser on this phone. Sign in to keep it on your account.";lk.hidden=false}return}
-  k.hidden=true; if(lk)lk.hidden=true;
-  n.textContent=S.phoneOnly?"On this phone only, by your choice (Birds tab, Your account). They will not come back on another phone or browser."
-    :up>=tot?`Saved to your account${who}. Sign in on any phone or browser and they come back. Private to you.`
+  if(!AUTH){n.textContent="These spots are only in this browser. If it clears its storage, or you open the app somewhere else, they are gone. Sign in to keep them on your account. Nobody else sees where you hunt.";k.hidden=false;return}
+  k.hidden=true;
+  n.textContent=S.phoneOnly?"On this device only, by your choice (Birds tab, Your account). They will not come back on another device or browser."
+    :up>=tot?`Saved to your account${who}. Sign in on any device and they come back. Private to you.`
     :`${up} of ${tot} saved to your account so far. The rest are sent the next time the app opens with signal.`;
-  if(ln)ln.textContent=S.phoneOnly?"Your hunt log is on this phone only, by your choice (Birds tab, Your account)."
-    :STATE_OFF?"Your hunt log is on this phone. Saving it to your account is not switched on yet."
+  if(ln)ln.textContent=S.phoneOnly?"Your hunt log is on this device only, by your choice (Birds tab, Your account)."
+    :STATE_OFF?"Your hunt log is on this device. Saving it to your account is not switched on yet."
     :STATE_AT?`Your hunt log, bird reports and settings are saved to your account${who}. Private to you.`
-    :STATE_ERR?"Your hunt log is on this phone. It could not reach your account just now and will try again with signal."
+    :STATE_ERR?"Your hunt log is on this device. It could not reach your account just now and will try again with signal."
     :"Checking your account for your hunt log..."}
+// The Log tab needs an account. Signed out, it shows the sign-in form itself (the one form, moved over from the Birds tab)
+// so signing in lands the hunter right on the log. Hunts logged here before this rule are kept and join the account at sign-in.
+let VIEW="forecast";
+function logGate(v){if(v)VIEW=v; const out=!AUTH, here=VIEW==="log";
+  $("lgGateP").hidden=!out; $("lgListP").hidden=out; $("lgFormP").hidden=out;
+  const form=$("acOut"), msg=$("acMsg"), priv=$("acPriv"), home=priv.parentNode;
+  if(here&&out){if(form.parentNode!==$("lgAuth"))$("lgAuth").append(form,msg)}
+  else{if(form.parentNode===$("lgAuth"))home.insertBefore(form,$("acIn"));
+    if(here){if(msg.parentNode===$("lgAuth"))$("lgMsgSlot").appendChild(msg)}else if(msg.parentNode!==home)home.insertBefore(msg,priv)}
+  const n=Object.values(S.log||{}).reduce((a,l)=>a+(l?l.length:0),0), hv=$("lgGateHave"); hv.hidden=!n;
+  hv.textContent=n?`${n} hunt${n===1?" is":"s are"} already logged in this browser. Sign in and ${n===1?"it shows":"they show"} up here again.`:""}
 function toSignIn(why){show("birds");$("acMsg").textContent=why;auTab(false);$("acMsg").textContent=why;const e=$("siUser");if(e){e.scrollIntoView({block:"center"});e.focus()}}
 $("backBtn").onclick=()=>toSignIn("Sign in and your spots come back. If you used an emailed code before, tap No password yet to set a password once.");
 $("spotKeep").onclick=()=>toSignIn("Sign in and your spots are copied to your account.");
-$("logKeep").onclick=()=>toSignIn("Sign in and your hunt log is copied to your account.");
 async function syncSpots(){
   if(!AUTH||S.phoneOnly)return;
   try{
@@ -292,6 +301,7 @@ async function loadFeed(zones,today){const box=$("feed"); box.textContent="";
     api("/storage/v1/object/sign/hunt-photos/"+r.photo_path,{method:"POST",body:{expiresIn:3600}}).then(j=>{if(j&&j.signedURL)img.src=SB+"/storage/v1"+j.signedURL}).catch(()=>{})}}
 
 // ---------- boot ----------
+logGate();
 (async()=>{
   if(LINKUSER){try{const r=await fetch(SB+"/auth/v1/user",{headers:{apikey:SBKEY,Authorization:"Bearer "+AUTH.at}}),u=await r.json();
       if(!r.ok||!u.id)throw new Error("link");saveAuth(Object.assign(AUTH,{uid:u.id,email:u.email}));show("birds")}

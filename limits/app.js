@@ -246,7 +246,7 @@ $("wtReset").onclick=()=>{S.weights=null;persist();for(const i of document.query
 renderWeights();
 
 // ---------- tabs ----------
-function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
+function show(v){if(typeof logGate==="function")logGate(v);for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
   window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="refuges"&&typeof refugesShow==="function")refugesShow(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
@@ -376,7 +376,8 @@ function lgClear(){$("lgBirds").value="";$("lgNotes").value="";$("lgGuns").value
 $("lgCancel").onclick=()=>{lgClear();$("lgMsg").textContent="";renderLog()};
 $("lgDel").onclick=()=>{const sp=lgSpot();if(!sp||!LGED)return;if(!confirm("Delete the hunt on "+LGED+"?"))return;
   S.log[sp.id]=(S.log[sp.id]||[]).filter(x=>x.date!==LGED);persist();lgClear();$("lgMsg").textContent="Deleted.";renderLog();render()};
-$("lgAdd").onclick=async()=>{const sp=lgSpot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
+$("lgAdd").onclick=async()=>{if(!AUTH){logGate();return} // logging needs an account (members.js)
+  const sp=lgSpot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
   const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
   if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
   const old=LGED?(S.log[sp.id]||[]).find(x=>x.date===LGED):null, editing=!!old;

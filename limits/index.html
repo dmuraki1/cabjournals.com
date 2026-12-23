@@ -158,15 +158,21 @@
 
   <!-- Log -->
   <section id="v-log" class="view" hidden>
-    <div class="panel">
+    <div class="panel" id="lgGateP" hidden>
+      <h2>Hunt log</h2>
+      <p class="muted">Sign in or create an account to log a hunt. Your log is private to you, it follows you to any device you sign in on, and it tunes the forecast to your spot.</p>
+      <p id="lgGateHave" class="small" hidden></p>
+      <div id="lgAuth"></div>
+    </div>
+    <div class="panel" id="lgListP" hidden>
       <h2>Hunt log</h2>
       <p id="lgSum" class="muted"></p>
       <p id="logNote" class="small muted"></p>
-      <button class="btn ghost" id="logKeep" type="button" hidden>Sign in to keep my hunt log</button>
+      <div id="lgMsgSlot"></div>
       <div class="tbl"><table id="lgTable"></table></div>
       <div id="lgWx"></div>
     </div>
-    <div class="panel">
+    <div class="panel" id="lgFormP" hidden>
       <h2 id="lgH">Add a hunt</h2>
       <p class="muted">Log what you shot. The forecast learns your spot: after a few hunts the birds per gun estimate is tuned to your results. Each hunt keeps that morning's weather, so you can see what produced.</p>
       <div class="grid">
@@ -285,7 +291,7 @@
         </div>
       </div>
       <p id="acMsg" class="small muted"></p>
-      <p class="small"><a href="privacy.html">Privacy and terms</a></p>
+      <p class="small" id="acPriv"><a href="privacy.html">Privacy and terms</a></p>
     </div>
   </section>
 
