@@ -192,3 +192,12 @@ dt{align-items:center}dt label{display:inline;font:inherit;letter-spacing:0;text
 .seg button{font:600 .86rem var(--cond);letter-spacing:.1em;text-transform:uppercase;min-height:44px;border:0;border-radius:6px;background:transparent;color:var(--ink-soft);cursor:pointer}
 .seg button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .auf{display:flex;flex-direction:column;gap:8px}
+
+/* account button in the header, and the account message */
+.spotbtn{margin-left:auto;max-width:46%}
+.acctbtn{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1px solid rgba(239,232,216,.4);background:transparent;color:var(--band-ink);font:700 1rem var(--cond);cursor:pointer;padding:0}
+.acctbtn.in{background:var(--orange);border-color:var(--orange);color:#1E241C}
+.bar{gap:8px}
+.notice{margin:6px 0 10px;padding:10px 12px;border-left:4px solid var(--orange);background:var(--paper-2);border-radius:4px;font:500 .95rem/1.45 var(--body);color:var(--ink)}
+.notice:empty{display:none}
+.notice{scroll-margin-top:96px}
