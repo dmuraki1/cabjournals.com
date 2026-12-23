@@ -1,9 +1,16 @@
 "use strict";
 // CAB Limits: the "Ask" chat box. One script tag adds a button in the corner of any page; the results file
-// is only fetched when someone opens it. Answers come from ask-core.js. Nothing typed here leaves the phone.
+// is only fetched when someone opens it. With AI off, answers come from ask-core.js and nothing typed leaves the
+// phone. With AI on, the question goes to our server function (ask/server), which holds the AI key; if that
+// fails or the daily cap is hit, the free lookup in ask-core.js answers instead.
 (function(){
 if(window.__cabAsk)return; window.__cabAsk=1;
 const base=(document.currentScript&&document.currentScript.src||"/ask/ask.js").replace(/ask\.js.*$/,"");
+// The server half is a Supabase Edge Function. AI_ON stays false until that function is deployed and has its key;
+// localStorage cabaskAI=1 turns it on for one browser so it can be tried before the switch is flipped.
+const AI_URL="https://szobyjtyvqobfnbnfzpu.supabase.co/functions/v1/ask", AI_KEY="sb_publishable_Wv4f1Q0DFJm2GdaAllIDxQ_A7SlURVa", AI_ON=false;
+let ai=AI_ON; try{const v=localStorage.getItem("cabaskAI");if(v==="1")ai=true;if(v==="0")ai=false}catch(e){}
+if(window.__cabAskAI)ai=true; // tests
 const css=`
 .cabask-btn{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:1500;display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 16px;border-radius:99px;border:2px solid #1E241C;background:#FC6736;color:#1E241C;font:700 15px/1 "Public Sans","Segoe UI",Roboto,system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 .cabask-btn.up{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
@@ -24,6 +31,7 @@ const css=`
 .cabask-form input{flex:1;min-width:0;min-height:44px;padding:8px 12px;border:1px solid #8A8570;border-radius:8px;background:#fff;color:#1E241C;font:16px inherit;font-family:inherit}
 .cabask-form button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid #1E241C;background:#FC6736;color:#1E241C;font:700 15px inherit;font-family:inherit;cursor:pointer}
 .cabask button:focus-visible,.cabask input:focus-visible,.cabask-btn:focus-visible{outline:3px solid #A93C0E;outline-offset:2px}
+.cabask-links{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:12px}.cabask-links a{color:inherit}
 .cabask-src{margin:0;padding:0 12px 8px;font-size:12px;color:#555E4F}.cabask-src a{color:inherit}
 @media (prefers-color-scheme:dark){.cabask{background:#1F261C;color:#EFE8D8;border-color:#38432F}.cabask-m.a{background:#283124}.cabask-m.q{background:#EFE8D8;color:#1E241C}
 .cabask-chips button{border-color:#A9C25C;color:#A9C25C}.cabask-form{border-color:#38432F}.cabask-form input{background:#171C15;color:#EFE8D8;border-color:#6B7560}.cabask-src{color:#B9B5A3}
@@ -44,27 +52,47 @@ function load(){
   ]).then(r=>data=r[1]).catch(e=>{loading=null;throw e});
   return loading;
 }
+// What the hunter sees on the Forecast tab, as plain text. No spot name and no coordinates: only the day cards.
+function forecast(){
+  try{const out=[];document.querySelectorAll("#days .day").forEach(b=>{const t=[...b.children].map(c=>(c.textContent||"").trim()).filter(Boolean).join(", ");if(t)out.push(t)});return out.slice(0,5).join("\n").slice(0,1200)}catch(e){return ""}
+}
+const hist=[];
+function askAI(q){
+  const ctl=typeof AbortController==="function"?new AbortController():null, timer=ctl&&setTimeout(()=>ctl.abort(),45000);
+  return fetch(AI_URL,{method:"POST",headers:{"Content-Type":"application/json",apikey:AI_KEY,Authorization:"Bearer "+AI_KEY},signal:ctl?ctl.signal:undefined,
+    body:JSON.stringify({question:q,history:hist.slice(-8),forecast:forecast(),today:today()})})
+    .then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok||!j.answer){const e=new Error(j.error||String(r.status));e.code=j.error||r.status;throw e}return j}))
+    .finally(()=>clearTimeout(timer));
+}
 function init(){
   const st=el("style");st.textContent=css;document.head.appendChild(st);
   const up=!!document.querySelector("nav.tabs"); // the hunt app has a tab bar along the bottom: sit above it
-  const btn=el("button","cabask-btn"+(up?" up":""),up?"Ask":"Ask about a shoot day");btn.type="button";btn.setAttribute("aria-haspopup","dialog");
-  const box=el("section","cabask"+(up?" up":""));box.hidden=true;box.setAttribute("role","dialog");box.setAttribute("aria-label","Ask about refuge shoot days");
-  const head=el("div","cabask-head");head.appendChild(el("b",null,"Refuge shoot days"));
+  const btn=el("button","cabask-btn"+(up?" up":""),up?"Ask":ai?"Ask a hunting question":"Ask about a shoot day");btn.type="button";btn.setAttribute("aria-haspopup","dialog");
+  const box=el("section","cabask"+(up?" up":""));box.hidden=true;box.setAttribute("role","dialog");box.setAttribute("aria-label",ai?"Ask a hunting question":"Ask about refuge shoot days");
+  const head=el("div","cabask-head");head.appendChild(el("b",null,ai?"Ask CAB Limits":"Refuge shoot days"));
   const x=el("button",null,"\u00d7");x.type="button";x.setAttribute("aria-label","Close");head.appendChild(x);
   const log=el("div","cabask-log");log.setAttribute("role","log");log.setAttribute("aria-live","polite");
   const chips=el("div","cabask-chips");
-  const src=el("p","cabask-src");src.append("Numbers from ");const a=el("a",null,"CDFW hunt results");a.href="https://wildlife.ca.gov/Hunting/Waterfowl";a.rel="noopener";a.target="_blank";src.append(a,". Check in counts, not a forecast.");
+  const src=el("p","cabask-src");src.append("Numbers from ");const a=el("a",null,"CDFW hunt results");a.href="https://wildlife.ca.gov/Hunting/Waterfowl";a.rel="noopener";a.target="_blank";src.append(a,ai?". Answers are written by AI and can be wrong: confirm rules with CDFW. Your question is sent to our server to answer it.":". Check in counts, not a forecast.");
   const form=el("form","cabask-form"), inp=el("input"), send=el("button",null,"Ask");
-  inp.type="text";inp.placeholder="Yolo last Saturday";inp.setAttribute("aria-label","Your question");inp.autocomplete="off";inp.maxLength=200;inp.enterKeyHint="send";send.type="submit";
+  inp.type="text";inp.placeholder=ai?"Ask anything about the hunt":"Yolo last Saturday";inp.setAttribute("aria-label","Your question");inp.autocomplete="off";inp.maxLength=ai?400:200;inp.enterKeyHint="send";send.type="submit";
   form.append(inp,send);box.append(head,log,chips,src,form);document.body.append(btn,box);
   const say=(t,who)=>{const m=el("div","cabask-m "+who,t);log.appendChild(m);log.scrollTop=log.scrollHeight;return m};
   const ask=q=>{q=q.trim();if(!q)return;say(q,"q");inp.value="";chips.hidden=true;
     const wait=say("Looking that up\u2026","a");
-    load().then(d=>{wait.textContent=window.AskCore.answer(q,d,today());log.scrollTop=log.scrollHeight})
-      .catch(()=>{wait.textContent="I could not load the results just now. Check your signal and ask again."})};
-  for(const c of ["Yolo last Saturday","Best refuge last weekend","Gray Lodge this season","Which refuges?"]){const b=el("button",null,c);b.type="button";b.addEventListener("click",()=>ask(c));chips.appendChild(b)}
+    const local=note=>load().then(d=>{const t=window.AskCore.answer(q,d,today());wait.textContent=(note?note+"\n\n":"")+t;hist.push({role:"user",text:q},{role:"assistant",text:t});log.scrollTop=log.scrollHeight})
+      .catch(()=>{wait.textContent="I could not load the results just now. Check your signal and ask again."});
+    if(!ai)return local();
+    send.disabled=true;
+    askAI(q).then(j=>{wait.textContent=j.answer;hist.push({role:"user",text:q},{role:"assistant",text:j.answer});
+        const ls=(j.sources||[]).filter(s=>s&&/^https:\/\//.test(s.url)).slice(0,5);
+        if(ls.length){const box=el("div","cabask-links");for(const s of ls){const l=el("a",null,s.title||s.url);l.href=s.url;l.rel="noopener nofollow";l.target="_blank";box.appendChild(l)}wait.appendChild(box)}
+        log.scrollTop=log.scrollHeight})
+      .catch(e=>local(e.code==="daily_limit"?"The AI answers are used up for today, so this is the plain refuge lookup.":"The AI helper is not answering right now, so this is the plain refuge lookup."))
+      .finally(()=>{send.disabled=false})};
+  for(const c of ai?["Yolo last Saturday","Best refuge last weekend","What is the duck limit this season?","Which morning looks best?"]:["Yolo last Saturday","Best refuge last weekend","Gray Lodge this season","Which refuges?"]){const b=el("button",null,c);b.type="button";b.addEventListener("click",()=>ask(c));chips.appendChild(b)}
   let greeted=false;
-  const open=()=>{box.hidden=false;btn.hidden=true;btn.style.display="none";if(!greeted){greeted=true;say("Ask me how any California refuge or wildlife area shot on a given day. Name the place and the day.","a");load().catch(()=>{})}inp.focus()};
+  const open=()=>{box.hidden=false;btn.hidden=true;btn.style.display="none";if(!greeted){greeted=true;say(ai?"Ask me anything about the hunt: how a refuge shot, which morning looks best, rules and season dates, gear. I look up state refuge counts and search the web when I need to.":"Ask me how any California refuge or wildlife area shot on a given day. Name the place and the day.","a");load().catch(()=>{})}inp.focus()};
   const close=()=>{box.hidden=true;btn.hidden=false;btn.style.display="";btn.focus()};
   btn.addEventListener("click",open);x.addEventListener("click",close);
   box.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
