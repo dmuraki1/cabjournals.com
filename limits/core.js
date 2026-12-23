@@ -280,8 +280,53 @@ function condTags(m,prev){
   return {dir:m.wind!=null&&Math.round(m.wind)>=4?compass8(m.dir):null,speed:speedCat(m.wind),
     sky:m.rain>=.02?"rain":(m.fogLoad||0)>=.3||m.fogFromRisk?"fog":m.cloud>=70?"overcast":"sun",
     front:dP==null?null:dP>=1.5?"after":dP<=-1.5?"before":"flat"}}
+// ---------- the weather kept with each logged hunt ----------
+// w = {src:"obs"|"fcst", wind, gust, dir (degrees), t (F), cloud (%), fog (share of the morning, 0 to 1), rain (in), p (mb), stn}
+// "fcst" is the Weather Service forecast the app had for that morning. "obs" is what a Weather Service station measured.
+const r1=v=>v==null||isNaN(v)?null:Math.round(v*10)/10;
+function wxSnap(m){if(!m||m.wind==null)return null;
+  return {src:"fcst",wind:r1(m.wind),gust:r1(m.gust),dir:Math.round(m.dir||0),t:r1(m.t),cloud:r1(m.cloud),fog:r1(m.fogLoad||0),rain:r1(m.rain||0),p:r1(m.p7)}}
+const CLOUD_PCT={SKC:0,CLR:0,FEW:20,SCT:45,BKN:75,OVC:100,VV:100};
+// One station's readings (api.weather.gov observation features) boiled down to the 6 AM to noon morning of one date.
+// Wind is the windiest three hours, the same way the forecast is scored. Null when the station has under three hours.
+function obsMorning(feats,date,tz){const H={};
+  for(const f of feats||[]){const p=f&&f.properties;if(!p||!p.timestamp)continue;const k=localKey(new Date(p.timestamp),tz);if(k.slice(0,10)!==date)continue;
+    const h=+k.slice(11,13);if(h<6||h>12)continue;(H[h]=H[h]||[]).push(p)}
+  const hrs=Object.keys(H).map(Number).sort((a,b)=>a-b), val=(p,k)=>p[k]&&p[k].value!=null?p[k].value:null, nums=a=>a.filter(v=>v!=null&&!isNaN(v));
+  const hw=[], fogH=[]; let gust=0, u=0, v=0, rain=0; const ts=[], cl=[];
+  for(const h of hrs){const ps=H[h], w=nums(ps.map(p=>toMph(val(p,"windSpeed"),p.windSpeed&&p.windSpeed.unitCode)));
+    if(w.length)hw.push(avg(w));
+    for(const p of ps){const s=toMph(val(p,"windSpeed"),p.windSpeed&&p.windSpeed.unitCode), d=val(p,"windDirection"), g=toMph(val(p,"windGust"),p.windGust&&p.windGust.unitCode);
+      if(g!=null&&g>gust)gust=g; if(s!=null&&d!=null){u+=Math.sin(d*Math.PI/180)*s;v+=Math.cos(d*Math.PI/180)*s}
+      const t=val(p,"temperature"); if(t!=null)ts.push(t*9/5+32);
+      const ls=(p.cloudLayers||[]).map(l=>CLOUD_PCT[l.amount]).filter(x=>x!=null); if(ls.length)cl.push(Math.max(...ls))}
+    fogH.push(ps.some(p=>(val(p,"visibility")!=null&&val(p,"visibility")<1000)||/fog/i.test(p.textDescription||""))?1:0);
+    rain+=Math.max(0,...nums(ps.map(p=>val(p,"precipitationLastHour"))),0)/25.4}
+  if(hw.length<3)return null;
+  const top=[...hw].sort((a,b)=>b-a).slice(0,3), wind=avg(top), p7=(H[7]||H[hrs[0]]).map(p=>val(p,"seaLevelPressure")??val(p,"barometricPressure")).find(x=>x!=null);
+  return {src:"obs",wind:r1(wind),gust:r1(Math.max(gust,wind)),dir:Math.round((Math.atan2(u,v)*180/Math.PI+360)%360),t:r1(avg(ts)),cloud:cl.length?r1(avg(cl)):null,
+    fog:r1(avg(fogH)),rain:Math.round(rain*100)/100,p:p7!=null?r1(p7/100):null}}
+const skyOf=w=>w.rain>=.02?"rain":(w.fog||0)>=.3?"fog":w.cloud==null?null:w.cloud>=70?"overcast":"sun";
+// The same tags the forecast saves (wind direction, strength, sky), worked out from a hunt's kept weather.
+function wxTags(w){if(!w)return {};return {dir:w.wind!=null&&Math.round(w.wind)>=4?compass8(w.dir):null,speed:speedCat(w.wind),sky:skyOf(w),front:null}}
+const SKY_WORD={sun:"sun",overcast:"overcast",fog:"fog",rain:"rain"}, FRONT_WORD={after:"pressure rising",before:"pressure falling",flat:"pressure steady"};
+// One plain line for the log table. Measured weather first, else the forecast kept with the hunt, else the saved tags.
+function wxLine(e){if(!e)return "";const w=e.w, c=e.c||{}, bits=[];
+  if(w&&w.wind!=null){const sp=Math.round(w.wind), g=Math.round(w.gust||0);
+    bits.push(sp<4?"Calm, under 4 mph":`${compass8(w.dir)} ${sp} mph${g>=sp+5?", gusts "+g:""}`);
+    const s=skyOf(w)||c.sky; if(s)bits.push(SKY_WORD[s]+(s!=="fog"&&w.fog>0?", some fog":"")); if(w.t!=null)bits.push(Math.round(w.t)+"\u00b0F");
+    if(FRONT_WORD[c.front])bits.push(FRONT_WORD[c.front]);
+    return bits.join(", ")+(w.src==="obs"?" (measured)":" (forecast)")}
+  if(c.speed)bits.push((c.dir?c.dir+" ":"")+LABEL.speed[c.speed]); if(c.sky)bits.push(SKY_WORD[c.sky]); if(FRONT_WORD[c.front])bits.push(FRONT_WORD[c.front]);
+  return bits.length?bits.join(", ")+" (forecast)":""}
+// Average birds per gun by wind direction, wind strength and sky, best first, so the log shows what weather has produced.
+function logWeather(entries){const g={};
+  for(const e of entries||[]){if(!e||!(e.guns>0)||!(e.birds>=0))continue;const c={...logConds(e)}, m=e.w?wxTags(e.w):{}; for(const k in m)if(m[k])c[k]=m[k]; // measured weather beats the forecast tags
+    for(const [dim,v] of [["Wind from",c.dir],["",c.speed&&LABEL.speed[c.speed]],["",c.sky&&SKY_WORD[c.sky]]]){if(!v)continue;
+      const k=(dim?dim+" "+v:v[0].toUpperCase()+v.slice(1)), x=(g[k]=g[k]||{label:k,n:0,sum:0});x.n++;x.sum+=e.birds/e.guns}}
+  return Object.values(g).map(x=>({label:x.label,n:x.n,pg:x.sum/x.n})).sort((a,b)=>b.pg-a.pg||b.n-a.n)}
 // A logged hunt's conditions: the forecast tags saved with it, else the hunt journal's weather (hunter's edits first).
-function logConds(e){if(!e)return {};if(e.c)return e.c;
+function logConds(e){if(!e)return {};if(e.c)return e.c;if(e.w)return wxTags(e.w);
   const v=f=>e.wxEdit&&e.wxEdit[f]!=null&&e.wxEdit[f]!==""?e.wxEdit[f]:e.wx&&e.wx[f]!=null?e.wx[f]:null;
   const w=v("wind"), d=v("dir"), sky=v("sky"), tr=e.wx&&e.wx.trend, dd=d!=null?dirDeg(String(d)):null;
   return {dir:dd!=null&&w!=null&&+w>=4?compass8(dd):null,speed:w!=null?speedCat(+w):null,
@@ -426,4 +471,4 @@ function mergeSpotState(a,b,now){const o=mergeLog(a,b,now);
   for(const k of ["prefs","rep"]){const ka=k+"At", sa=(a&&a[ka])||0, sb=(b&&b[ka])||0, va=a&&a[k]!=null?a[k]:null, vb=b&&b[k]!=null?b[k]:null;
     o[k]=sb>sa||(sb===sa&&va==null)?vb:va; o[ka]=Math.max(sa,sb)}
   return o}
-if(typeof module!=="undefined")module.exports={mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={wxSnap,obsMorning,wxTags,wxLine,logWeather,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

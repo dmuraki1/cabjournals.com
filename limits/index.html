@@ -159,8 +159,16 @@
   <!-- Log -->
   <section id="v-log" class="view" hidden>
     <div class="panel">
-      <h2 id="lgH">Hunt log</h2>
-      <p class="muted">Log what you shot. The forecast learns your spot: after a few hunts the birds per gun estimate is tuned to your results.</p>
+      <h2>Hunt log</h2>
+      <p id="lgSum" class="muted"></p>
+      <p id="logNote" class="small muted"></p>
+      <button class="btn ghost" id="logKeep" type="button" hidden>Sign in to keep my hunt log</button>
+      <div class="tbl"><table id="lgTable"></table></div>
+      <div id="lgWx"></div>
+    </div>
+    <div class="panel">
+      <h2 id="lgH">Add a hunt</h2>
+      <p class="muted">Log what you shot. The forecast learns your spot: after a few hunts the birds per gun estimate is tuned to your results. Each hunt keeps that morning's weather, so you can see what produced.</p>
       <div class="grid">
         <label for="lgDate">Date<input id="lgDate" type="date"></label>
         <label for="lgGuns">Guns<input id="lgGuns" type="number" min="1" max="20" inputmode="numeric" value="1"></label>
@@ -175,12 +183,6 @@
         <p class="small muted">The photo's hidden GPS tag is stripped before upload, but backgrounds can give away a spot. Crop out landmarks.</p>
       </div>
       <div class="row"><button class="btn" id="lgAdd" type="button">Add hunt</button><button class="btn ghost" id="lgCancel" type="button" hidden>Cancel</button><button class="btn danger" id="lgDel" type="button" hidden>Delete hunt</button><span id="lgMsg" class="small muted"></span></div>
-    </div>
-    <div class="panel">
-      <p id="lgSum" class="muted"></p>
-      <p id="logNote" class="small muted"></p>
-      <button class="btn ghost" id="logKeep" type="button" hidden>Sign in to keep my hunt log</button>
-      <div class="tbl"><table id="lgTable"></table></div>
     </div>
   </section>
 
@@ -267,6 +269,7 @@
       <h2>Where the numbers come from</h2>
       <p><b>Wind, gusts, direction, sky and fog:</b> the National Weather Service forecast grid for your pin, read directly from api.weather.gov. This is the local forecaster's own hourly forecast, built on NOAA's HRRR and blended models.</p>
       <p><b>Wind right now:</b> the nearest Weather Service observing station.</p>
+      <p><b>Weather in your hunt log:</b> each logged hunt keeps that morning's weather, 6 AM to noon. Once the morning is over the app asks the nearest Weather Service observing station what it measured and marks it measured. The station list goes back about a week, so a hunt logged later than that keeps the Weather Service forecast the app had for that morning, marked forecast.</p>
       <p><b>Fog right now:</b> the GeoColor picture from NOAA's GOES-West or GOES-East weather satellite, served as a map by NASA GIBS. It updates every 10 minutes and runs about an hour behind; the live loop link goes to NOAA's own page, about 10 minutes behind. The station table is the latest Weather Service reading from the stations nearest your pin. Cameras are looked up for whichever spot is showing: for spots in California, ALERTCalifornia fire lookout cameras (UC San Diego) and Caltrans highway cameras within 30 miles, and anywhere in the country U.S. Geological Survey river cameras within 40 miles. Town names show faintly through from the OpenStreetMap street map underneath.</p>
       <p><b>Pressure and the last two weeks of rain:</b> Open-Meteo's archive of NOAA model data. It also fills in when the Weather Service is unreachable, and the app says so when that happens.</p>
       <p>Works anywhere the National Weather Service forecasts: the 50 states.</p>

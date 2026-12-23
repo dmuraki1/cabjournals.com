@@ -39,4 +39,13 @@ async function fetchNws(lat,lon){
   await Promise.allSettled(jobs);
   return out;
 }
-
+// What the Weather Service's nearest station measured on a past morning, for the hunt log. The station list keeps about
+// a week of readings, so this only works for a hunt logged within a week. Returns null when no station has the morning.
+async function fetchObsMorning(lat,lon,date,tz){
+  const p=(await getJSON(`https://api.weather.gov/points/${lat},${lon}`)).properties; tz=tz||p.timeZone;
+  const st=await getJSON(p.observationStations), a=new Date(zonedMs(date,5,0,tz)).toISOString().slice(0,19)+"Z", b=new Date(zonedMs(date,13,0,tz)).toISOString().slice(0,19)+"Z";
+  for(const f of (st.features||[]).slice(0,3)){ // nearest first; skip one with no wind that morning
+    try{const id=f.properties.stationIdentifier, o=obsMorning((await getJSON(`https://api.weather.gov/stations/${id}/observations?start=${a}&end=${b}`,20000)).features,date,tz);
+      if(o){o.stn=id;return o}}catch(e){}}
+  return null;
+}
