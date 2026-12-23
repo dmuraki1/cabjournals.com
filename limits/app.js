@@ -7,8 +7,8 @@ const KEY="cabhunt1";
 // address replaces it; members.js finishes the sign-in.
 const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
 if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
-const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},prefs:{},last:{},cams:{},weights:null});
-let S=blank(), LGED=null; // LGED: date of the logged hunt being edited
+const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},wx:{},prefs:{},last:{},cams:{},weights:null});
+let S=blank(), LGED=null, LGSP=null; // LGED, LGSP: date and spot id of the logged hunt being edited
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
 // The active spot also rides in the page address (#spot=lat,lon,name). The part after # never leaves the phone,
 // and it brings the spot back when the phone's browser storage is empty: private tabs, links opened inside another
@@ -44,7 +44,7 @@ async function run(){
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
     const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id],S.weights); // the next five mornings, scored in core.js with this spot's settings
-    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c}
+    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c;const w=wxSnap(r.m);if(w)(S.wx[sp.id]=S.wx[sp.id]||{})[r.date]=w}
     RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
@@ -299,7 +299,7 @@ function renderSpots(){const ul=$("spotList"); ul.textContent=""; $("savedP").hi
     const use=el("button","btn ghost","Show"); use.type="button"; use.onclick=()=>{S.active=s.id;persist();RES=S.last[s.id]||null;render();show("forecast");run()};
     const del=el("button","btn danger","Remove"); del.type="button";
     del.onclick=()=>{if(del.dataset.sure!=="1"){del.dataset.sure="1";del.textContent="Tap again to remove";return}
-      if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","conds","prefs","last","cams"])if(S[k])delete S[k][s.id];
+      if(typeof cloudSpotRemoved==="function")cloudSpotRemoved(s); S.spots=S.spots.filter(x=>x.id!==s.id);for(const k of ["reports","log","scores","conds","wx","prefs","last","cams"])if(S[k])delete S[k][s.id];
       if(S.active===s.id){S.active=S.spots[0]?S.spots[0].id:null;RES=S.active?S.last[S.active]||null:null}
       persist();renderSpots();render();if(S.active)run()};
     acts.append(use,del); li.append(nm,acts); ul.appendChild(li)}}
@@ -333,30 +333,56 @@ $("prefReset").onclick=()=>savePrefs(null,"Back to the stock rules for this spot
 function renderLog(){const sp=spot(), t=$("lgTable"); t.textContent="";
   if(!$("lgDate").value)$("lgDate").value=todayIn(RES&&RES.tz);
   if(!sp){$("lgSum").textContent="Pick a spot first. Each spot keeps its own log.";return}
-  const l=(S.log[sp.id]||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)), sm=spotModel(S.prefs[sp.id],l);
-  $("lgSum").textContent=l.length?`${l.length} hunt${l.length>1?"s":""} logged at ${sp.name}. A great morning here is worth about ${Math.min(sm.limit,sm.k).toFixed(1)} birds a gun${sm.n<3?", still mostly your starting estimate":""}.${sm.notes.length?" "+sm.notes.map(n=>n.text).join(" "):""}`:`No hunts logged at ${sp.name} yet.`;
-  if(!l.length)return;
-  const hd=el("tr");["","Date","Forecast","Guns","Ducks","Per gun","Notes"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
-  for(const e of l){const tr=el("tr",LGED===e.date?"editing":null), td=el("td"), b=el("button","lgEd","Edit");b.type="button";b.setAttribute("aria-label","Edit the hunt on "+e.date);
-    b.onclick=()=>lgEdit(e.date);td.appendChild(b);tr.appendChild(td);
-    [e.date.slice(5).replace("-","/"),e.score?bpgFor(e.score,sm,e.c).toFixed(1):"",e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.notes||""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr)}}
-// Edit a logged hunt: the form above loads it, Save changes replaces it, and the spot's numbers and checks rerun from the log.
-function lgMode(date){LGED=date;const ed=!!date;$("lgH").textContent=ed?"Edit hunt: "+date.slice(5).replace("-","/"):"Hunt log";$("lgAdd").textContent=ed?"Save changes":"Add hunt";
+  // every hunt from every saved spot, newest first; each row is figured with its own spot's numbers
+  const rows=[], sms={};
+  for(const s of S.spots){const sl=S.log[s.id]||[]; sms[s.id]=spotModel(S.prefs[s.id],sl); for(const e of sl)rows.push({s,e})}
+  rows.sort((a,b)=>b.e.date.localeCompare(a.e.date)||a.s.name.localeCompare(b.s.name));
+  const n=(S.log[sp.id]||[]).length, sm=sms[sp.id], many=S.spots.length>1, yrs=new Set(rows.map(r=>r.e.date.slice(0,4))).size>1;
+  $("lgSum").textContent=(many&&rows.length?`${rows.length} hunt${rows.length>1?"s":""} logged, newest first. `:"")+(n?`${n} hunt${n>1?"s":""} logged at ${sp.name}${many?"":", newest first"}. A great morning here is worth about ${Math.min(sm.limit,sm.k).toFixed(1)} birds a gun${sm.n<3?", still mostly your starting estimate":""}.${sm.notes.length?" "+sm.notes.map(n=>n.text).join(" "):""}`:`No hunts logged at ${sp.name} yet.`);
+  if(!rows.length)return;
+  const hd=el("tr");["Date","Guns","Ducks","Per gun","Forecast"].forEach(x=>hd.appendChild(el("th",null,x)));t.appendChild(hd);
+  for(const {s,e} of rows){const ed=LGED===e.date&&LGSP===s.id?" editing":"", tr=el("tr","lgMain"+ed), b=el("button","lgEd","Edit");b.type="button";b.setAttribute("aria-label","Edit the hunt on "+e.date+(many?" at "+s.name:""));
+    b.onclick=()=>lgEdit(e.date,s.id);
+    const d=e.date.slice(5).replace("-","/")+(yrs?"/"+e.date.slice(2,4):"");
+    [d,e.guns,e.birds,(e.birds/e.guns).toFixed(1),e.score?bpgFor(e.score,sms[s.id],e.c).toFixed(1):""].forEach(v=>tr.appendChild(el("td",null,v)));t.appendChild(tr);
+    // second line under each hunt: the spot, that morning's weather, the notes. Wraps, so nothing hides off the side of a phone.
+    const r2=el("tr","lgMore"+ed), c2=el("td"), wx=wxLine(e);c2.colSpan=5;c2.appendChild(b);
+    if(many)c2.appendChild(el("b",null,s.name+". "));c2.appendChild(document.createTextNode(wx||"No weather on file for this morning."));
+    if(e.notes){c2.appendChild(el("br"));c2.appendChild(el("i",null,e.notes))}r2.appendChild(c2);t.appendChild(r2)}
+  const bw=logWeather(rows.map(r=>r.e)), wb=$("lgWx"); wb.textContent="";
+  if(rows.length>1&&bw.length){wb.appendChild(el("h3",null,"What weather has produced"));const ul=el("ul","list");
+    for(const x of bw)ul.appendChild(el("li",null,`${x.label}: ${x.pg.toFixed(1)} birds a gun (${x.n} hunt${x.n>1?"s":""})`));wb.appendChild(ul);
+    wb.appendChild(el("p","small muted","Averages from the hunts above. A couple of hunts is a hint, not a pattern."))}
+  lgFillWx(rows)}
+// Measured weather for logged hunts: once the morning is over, ask the Weather Service's nearest station what it read and keep
+// it with the hunt. The station list goes back about a week, so older hunts keep the forecast they were logged with.
+const WXTRY=new Set();
+async function lgFillWx(rows){const now=Date.now(); let got=false;
+  for(const {s,e} of rows){const k=s.id+"|"+e.date, tz=(S.last[s.id]&&S.last[s.id].tz)||(RES&&RES.tz)||undefined;
+    if((e.w&&e.w.src==="obs")||WXTRY.has(k)||typeof fetchObsMorning!=="function")continue;
+    let end;try{end=zonedMs(e.date,13,0,tz)}catch(x){continue}
+    if(now<end||now-end>7.5*864e5)continue; WXTRY.add(k);
+    try{const w=await fetchObsMorning(s.lat.toFixed(4),s.lon.toFixed(4),e.date,tz), cur=(S.log[s.id]||[]).find(x=>x.date===e.date);
+      if(w&&cur){cur.w=w;got=true}}catch(x){}}
+  if(got){persist();renderLog()}}
+// Edit a logged hunt: the form below the list loads it, Save changes replaces it, and the spot's numbers and checks rerun from the log.
+function lgSpot(){return (LGED&&S.spots.find(x=>x.id===LGSP))||spot()} // the spot the form saves to: the edited hunt's own spot, else the one showing
+function lgMode(date,sid){LGED=date;LGSP=date?sid||(spot()||{}).id:null;const ed=!!date, es=lgSpot();$("lgH").textContent=ed?"Edit hunt: "+date.slice(5).replace("-","/")+(es&&S.spots.length>1?" at "+es.name:""):"Add a hunt";$("lgAdd").textContent=ed?"Save changes":"Add hunt";
   $("lgCancel").hidden=!ed;$("lgDel").hidden=!ed;const sb=$("lgShareBox");if(sb&&ed)sb.hidden=true;else if(sb&&typeof member==="function")sb.hidden=!member()}
-function lgEdit(date){const sp=spot();if(!sp)return;const e=(S.log[sp.id]||[]).find(x=>x.date===date);if(!e)return;
-  $("lgDate").value=e.date;$("lgGuns").value=e.guns;$("lgBirds").value=e.birds;$("lgNotes").value=e.notes||"";lgMode(e.date);
+function lgEdit(date,sid){const sp=S.spots.find(x=>x.id===sid)||spot();if(!sp)return;const e=(S.log[sp.id]||[]).find(x=>x.date===date);if(!e)return;
+  $("lgDate").value=e.date;$("lgGuns").value=e.guns;$("lgBirds").value=e.birds;$("lgNotes").value=e.notes||"";lgMode(e.date,sp.id);
   $("lgMsg").textContent="Editing. Changes here stay in your log; a hunt already shared with members is not changed.";renderLog();$("lgH").scrollIntoView({behavior:"smooth",block:"start"})}
 function lgClear(){$("lgBirds").value="";$("lgNotes").value="";$("lgGuns").value=1;$("lgDate").value=todayIn(RES&&RES.tz);lgMode(null)}
 $("lgCancel").onclick=()=>{lgClear();$("lgMsg").textContent="";renderLog()};
-$("lgDel").onclick=()=>{const sp=spot();if(!sp||!LGED)return;if(!confirm("Delete the hunt on "+LGED+"?"))return;
+$("lgDel").onclick=()=>{const sp=lgSpot();if(!sp||!LGED)return;if(!confirm("Delete the hunt on "+LGED+"?"))return;
   S.log[sp.id]=(S.log[sp.id]||[]).filter(x=>x.date!==LGED);persist();lgClear();$("lgMsg").textContent="Deleted.";renderLog();render()};
-$("lgAdd").onclick=async()=>{const sp=spot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
+$("lgAdd").onclick=async()=>{const sp=lgSpot(), m=$("lgMsg"); if(!sp){m.textContent="Pick a spot first.";return}
   const date=$("lgDate").value, guns=Math.max(1,+$("lgGuns").value||1), birds=+$("lgBirds").value;
   if(!date||$("lgBirds").value===""||birds<0){m.textContent="Enter the date and how many ducks you bagged.";return}
   const old=LGED?(S.log[sp.id]||[]).find(x=>x.date===LGED):null, editing=!!old;
   // the forecast on file for that morning tunes birds per gun; an edit keeps the one it was logged with unless the date moved
-  const score=(S.scores[sp.id]||{})[date]||(old&&old.date===date?old.score:0)||0, c=(S.conds[sp.id]||{})[date]||(old&&old.date===date?old.c:null);
-  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date&&x.date!==LGED); l.push(Object.assign({date,guns,birds,score,notes:$("lgNotes").value.trim()},c?{c}:{})); S.log[sp.id]=l; persist();
+  const score=(S.scores[sp.id]||{})[date]||(old&&old.date===date?old.score:0)||0, c=(S.conds[sp.id]||{})[date]||(old&&old.date===date?old.c:null), w=(old&&old.date===date&&old.w&&old.w.src==="obs"?old.w:null)||(S.wx[sp.id]||{})[date]||(old&&old.date===date?old.w:null);
+  const l=(S.log[sp.id]||[]).filter(x=>x.date!==date&&x.date!==LGED); l.push(Object.assign({date,guns,birds,score,notes:$("lgNotes").value.trim()},c?{c}:{},w?{w}:{})); S.log[sp.id]=l; persist();
   m.textContent=(editing?"Changes saved.":"Saved.")+(score?"":" No forecast on file for that date, so it will not tune the birds per gun estimate.");
   lgClear();renderLog();render();
   if(!editing&&typeof member==="function"&&member()&&$("lgShare").checked){m.textContent+=" Sharing...";const x=await shareHunt(sp,date,guns,birds);m.textContent=m.textContent.replace(" Sharing...","")+x}};

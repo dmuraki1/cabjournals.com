@@ -157,6 +157,10 @@ label.chk input{width:20px;height:20px;flex:none}
 .day .lim{font:700 .72rem var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--good)}
 .lgEd{font:700 .8rem var(--cond);letter-spacing:.06em;text-transform:uppercase;min-height:36px;padding:4px 10px;border:1px solid var(--moss);border-radius:6px;background:transparent;color:var(--moss);cursor:pointer}
 tr.editing td{background:var(--paper-2)}
+#lgTable td:last-child{min-width:0}
+tr.lgMain td{border-bottom:0;padding-bottom:2px}
+tr.lgMore td{white-space:normal;padding-top:0;padding-bottom:10px;font-size:.85rem;color:var(--ink-soft)}
+tr.lgMore .lgEd{float:right;margin:0 0 4px 10px}
 
 /* Refuges tab */
 .seg{display:inline-flex;border:1px solid var(--moss);border-radius:6px;overflow:hidden;margin:6px 0 10px}
