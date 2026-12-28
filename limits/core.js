@@ -409,6 +409,34 @@ function fogRead(st){const ok=st.filter(s=>s.visMi!=null||s.ceil!=null);if(!ok.l
 // STAR live loop sector for the pin (5 minute imagery, a picture rather than a map).
 function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42?"pnw":"psw"):(lat>=41?"nr":"sr")};
   return {sat:"G19",sec:lon<-97?(lat>=40?"np":"sp"):lon<-87?(lat>=37?"umv":"smv"):lat>=40?(lon<-78?"cgl":"ne"):"se"}}
+// ---------- legal shoot time ----------
+// Sunrise and sunset from the NOAA solar calculator equations (Meeus), with the standard 0.833 degree allowance for
+// refraction and the sun's disk: the same definition the almanacs and the state shoot time tables use. Pure math, no feed.
+// date "YYYY-MM-DD" is the local day at the spot. Returns UTC ms, or null where the sun does not rise or set that day.
+function sunTimes(date,lat,lon){const R=Math.PI/180, sin=x=>Math.sin(x*R), cos=x=>Math.cos(x*R), tan=x=>Math.tan(x*R);
+  const day0=Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8,10));
+  const at=min=>{const T=((day0+min*6e4)/864e5+2440587.5-2451545)/36525;
+    const L0=(280.46646+T*(36000.76983+T*.0003032))%360, M=357.52911+T*(35999.05029-.0001537*T), e=.016708634-T*(.000042037+.0000001267*T);
+    const C=sin(M)*(1.914602-T*(.004817+.000014*T))+sin(2*M)*(.019993-.000101*T)+sin(3*M)*.000289, om=125.04-1934.136*T;
+    const app=L0+C-.00569-.00478*sin(om), ob=23+(26+(21.448-T*(46.815+T*(.00059-T*.001813)))/60)/60+.00256*cos(om);
+    const dec=Math.asin(sin(ob)*sin(app))/R, y=tan(ob/2)**2;
+    const eqt=4*(y*sin(2*L0)-2*e*sin(M)+4*e*y*sin(M)*cos(2*L0)-.5*y*y*sin(4*L0)-1.25*e*e*sin(2*M))/R;
+    const ch=cos(90.833)/(cos(lat)*cos(dec))-tan(lat)*tan(dec);
+    return {noon:720-4*lon-eqt, ha:Math.abs(ch)>1?null:Math.acos(ch)/R}};
+  const solve=sign=>{let m=720-4*lon;for(let i=0;i<3;i++){const a=at(m);if(a.ha==null)return null;m=a.noon+sign*4*a.ha}return day0+m*6e4};
+  const rise=solve(-1), set=solve(1);return rise==null||set==null?null:{rise,set}}
+// Legal shoot time for waterfowl: one-half hour before sunrise to sunset (California 14 CCR 506, same as the federal
+// rule in 50 CFR 20.23). Rounded to the safe side: the start rounds up to the next whole minute, plus one minute of
+// margin, and the end rounds down. With that margin the start is never ahead of the state's printed shoot time table
+// (the one a warden carries) in any of its 12 areas, and the end is never after it. Sunrise is shown to the nearest minute.
+const SHOOT_MARGIN_MIN=1;
+// The one California exception: on or next to the waters of Morro Bay shooting starts at 7:00 AM.
+const MORRO={lat:35.34,lon:-120.85,mi:5};
+function shootTimes(date,lat,lon,tz){const s=sunTimes(date,lat,lon);if(!s)return null;
+  const rise=Math.round(s.rise/6e4)*6e4, end=Math.floor(s.set/6e4)*6e4, morro=milesBetween(lat,lon,MORRO.lat,MORRO.lon)<=MORRO.mi;
+  const f=ms=>new Intl.DateTimeFormat("en-US",{timeZone:tz,hour:"numeric",minute:"2-digit"}).format(new Date(ms)).replace(/\u202f/g," ");
+  const start=morro?zonedMs(date,7,0,tz):Math.ceil(s.rise/6e4)*6e4-18e5+SHOOT_MARGIN_MIN*6e4;
+  return {start,end,sunrise:rise,startTxt:f(start),endTxt:f(end),sunriseTxt:f(rise),morro}}
 // ---------- five mornings and good-morning alerts ----------
 // The next five mornings from the raw feeds. After noon today's morning is over, so the list starts tomorrow.
 // Used by the web app and by the phone app's background check, so both show the same numbers.
@@ -485,4 +513,4 @@ function passwordProblem(pw,u){pw=String(pw||"");
   if(u&&normUser(u).length>=3&&pw.toLowerCase().includes(normUser(u)))return "Keep your username out of your password.";
   if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
   return null}
-if(typeof module!=="undefined")module.exports={wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

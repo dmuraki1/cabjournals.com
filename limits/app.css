@@ -63,6 +63,8 @@ input,select{accent-color:var(--orange);font:400 1rem var(--body);letter-spacing
 .g{background:var(--good)}.o{background:var(--ok)}.b{background:var(--bad)}
 .day .w{font-size:.86rem;font-weight:700;margin-top:4px}
 .day .fg{font-size:.78rem;color:var(--ink-soft)}
+.day .st{font-size:.78rem;font-weight:700}
+.shoot{font-size:1.35rem;font-weight:800;margin:2px 0 4px}
 
 /* Hourly wind: one column per hour, bar height to a shared mph scale */
 .hours{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;align-items:end;min-width:0}
