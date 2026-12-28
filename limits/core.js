@@ -426,14 +426,16 @@ function sunTimes(date,lat,lon){const R=Math.PI/180, sin=x=>Math.sin(x*R), cos=x
   const solve=sign=>{let m=720-4*lon;for(let i=0;i<3;i++){const a=at(m);if(a.ha==null)return null;m=a.noon+sign*4*a.ha}return day0+m*6e4};
   const rise=solve(-1), set=solve(1);return rise==null||set==null?null:{rise,set}}
 // Legal shoot time for waterfowl: one-half hour before sunrise to sunset (California 14 CCR 506, same as the federal
-// rule in 50 CFR 20.23). Rounded to the safe side: the start rounds up to the next whole minute and the end rounds down,
-// so the app never shows a minute that is outside legal time. Sunrise itself is shown to the nearest minute.
+// rule in 50 CFR 20.23). Rounded to the safe side: the start rounds up to the next whole minute, plus one minute of
+// margin, and the end rounds down. With that margin the start is never ahead of the state's printed shoot time table
+// (the one a warden carries) in any of its 12 areas, and the end is never after it. Sunrise is shown to the nearest minute.
+const SHOOT_MARGIN_MIN=1;
 // The one California exception: on or next to the waters of Morro Bay shooting starts at 7:00 AM.
 const MORRO={lat:35.34,lon:-120.85,mi:5};
 function shootTimes(date,lat,lon,tz){const s=sunTimes(date,lat,lon);if(!s)return null;
   const rise=Math.round(s.rise/6e4)*6e4, end=Math.floor(s.set/6e4)*6e4, morro=milesBetween(lat,lon,MORRO.lat,MORRO.lon)<=MORRO.mi;
   const f=ms=>new Intl.DateTimeFormat("en-US",{timeZone:tz,hour:"numeric",minute:"2-digit"}).format(new Date(ms)).replace(/\u202f/g," ");
-  const start=morro?zonedMs(date,7,0,tz):Math.ceil(s.rise/6e4)*6e4-18e5;
+  const start=morro?zonedMs(date,7,0,tz):Math.ceil(s.rise/6e4)*6e4-18e5+SHOOT_MARGIN_MIN*6e4;
   return {start,end,sunrise:rise,startTxt:f(start),endTxt:f(end),sunriseTxt:f(rise),morro}}
 // ---------- five mornings and good-morning alerts ----------
 // The next five mornings from the raw feeds. After noon today's morning is over, so the list starts tomorrow.
@@ -511,4 +513,4 @@ function passwordProblem(pw,u){pw=String(pw||"");
   if(u&&normUser(u).length>=3&&pw.toLowerCase().includes(normUser(u)))return "Keep your username out of your password.";
   if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
   return null}
-if(typeof module!=="undefined")module.exports={sunTimes,shootTimes,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

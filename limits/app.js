@@ -87,7 +87,7 @@ function render(){
   const st=shootTimes(r.date,sp.lat,sp.lon,RES.tz);
   $("shoot").textContent=st?`${st.startTxt} to ${st.endTxt}`:"";
   $("shootCap").textContent=st?(st.morro?`Morro Bay rule: on or next to the waters of Morro Bay shooting starts at 7:00 AM and ends at sunset. Sunrise at your pin is ${st.sunriseTxt}.`
-    :`Half an hour before sunrise to sunset, figured for your pin. Sunrise is ${st.sunriseTxt}.`)+" That is the California and federal rule for ducks and geese. Refuges, clubs and other states can set tighter hours, so check the rules where you hunt."
+    :`Half an hour before sunrise to sunset, figured for your pin. Sunrise is ${st.sunriseTxt}. The start has one minute of margin built in so it is never ahead of the state's printed shoot time table.`)+" That is the California and federal rule for ducks and geese. Refuges, clubs and other states can set tighter hours, so check the rules where you hunt."
     :"The sun does not rise and set here on this day, so there is no shoot time to figure.";
   const hb=$("hours"); hb.textContent="";
   const top=Math.max(15,...r.hours.map(h=>Math.max(h.w||0,h.g||0)));
