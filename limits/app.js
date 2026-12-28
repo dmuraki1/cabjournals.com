@@ -76,13 +76,19 @@ function render(){
       B(r.score,r)>=sm.limit-1?el("span","lim","Limit possible"):"",
       el("span","pill "+g[1],g[0].split(".")[0]),
       el("span","w",`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`),
-      el("span","fg",r.fog?`Fog risk ${r.fog}`:""));
+      el("span","fg",r.fog?`Fog risk ${r.fog}`:""),
+      el("span","st",(st=>st?`Shoot ${st.startTxt} to ${st.endTxt}`:"")(shootTimes(r.date,sp.lat,sp.lon,RES.tz))));
     b.onclick=()=>{SEL=i;render()}; box.appendChild(b);
   });
   const r=RES.days[SEL]||RES.days[0], dd=new Date(r.date+"T12:00");
   $("dayH").textContent=dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+": "+grade(r.score)[0];
   const mu=spotMult(sm,r.c);
   $("daySum").textContent=`About ${B(r.score,r).toFixed(1)} birds a gun, 6 AM to noon${B(r.score,r)>=sm.limit-1?", limit possible":""}. ${r.note||""}${mu.why.length?` Your log: ${mu.why.join("; ")}.`:""}`.trim();
+  const st=shootTimes(r.date,sp.lat,sp.lon,RES.tz);
+  $("shoot").textContent=st?`${st.startTxt} to ${st.endTxt}`:"";
+  $("shootCap").textContent=st?(st.morro?`Morro Bay rule: on or next to the waters of Morro Bay shooting starts at 7:00 AM and ends at sunset. Sunrise at your pin is ${st.sunriseTxt}.`
+    :`Half an hour before sunrise to sunset, figured for your pin. Sunrise is ${st.sunriseTxt}.`)+" That is the California and federal rule for ducks and geese. Refuges, clubs and other states can set tighter hours, so check the rules where you hunt."
+    :"The sun does not rise and set here on this day, so there is no shoot time to figure.";
   const hb=$("hours"); hb.textContent="";
   const top=Math.max(15,...r.hours.map(h=>Math.max(h.w||0,h.g||0)));
   for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":""));
