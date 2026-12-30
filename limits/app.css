@@ -205,3 +205,14 @@ dt{align-items:center}dt label{display:inline;font:inherit;letter-spacing:0;text
 .notice{margin:6px 0 10px;padding:10px 12px;border-left:4px solid var(--orange);background:var(--paper-2);border-radius:4px;font:500 .95rem/1.45 var(--body);color:var(--ink)}
 .notice:empty{display:none}
 .notice{scroll-margin-top:96px}
+.day .more{font:700 .72rem var(--cond);letter-spacing:.06em;text-transform:uppercase;color:var(--moss);margin-top:auto;padding-top:6px}
+.day[aria-expanded="true"]{background:var(--paper-2)}
+.daywx{margin-top:10px}
+.wxhead{display:flex;align-items:center;justify-content:space-between;gap:10px}.wxhead h2{margin:0}.wxclose{padding:6px 12px}
+.wxtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:8px;margin:12px 0}
+.wxtile{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.wxtile .k{font:500 .72rem var(--cond);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-soft)}.wxtile .v{font-weight:700}.wxtile .s{font-size:.78rem;color:var(--ink-soft)}
+.wxwrap{overflow-x:auto}
+.wxt{font-size:.82rem}.wxt th,.wxt td{padding:5px 4px}.wxt td:last-child{min-width:0;white-space:nowrap}
+.wxt tr.sh td{box-shadow:inset 0 2px 0 var(--moss),inset 0 -2px 0 var(--moss);font-weight:700}.wxt tr.fg td{background:var(--paper-2)}
+.wxt tr.wet td:nth-child(2){font-weight:700}
