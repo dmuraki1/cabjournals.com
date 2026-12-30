@@ -559,4 +559,62 @@ function passwordProblem(pw,u){pw=String(pw||"");
   if(u&&normUser(u).length>=3&&pw.toLowerCase().includes(normUser(u)))return "Keep your username out of your password.";
   if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
   return null}
-if(typeof module!=="undefined")module.exports={wetWord,dayWeather,weatherWindow,weatherSum,mergeNws,windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// ---------- flood and river levels ----------
+// River gauges come from NOAA's National Water Prediction Service (the Weather Service's own river forecasts), fetched in feeds.js.
+// Everything here is pure: pick the gauges nearest a pin, read the trend, and find the hour a forecast crosses each flood stage.
+const FLOOD_CATS=["action","minor","moderate","major"], FLOOD_WORD={action:"action stage",minor:"minor flood stage",moderate:"moderate flood stage",major:"major flood stage"};
+const fOk=v=>typeof v==="number"&&isFinite(v)&&v>-900;
+function floodBox(lat,lon,mi){const dLat=mi/69, dLon=mi/(69*Math.max(.2,Math.cos(lat*Math.PI/180)));
+  return {xmin:+(lon-dLon).toFixed(3),ymin:+(lat-dLat).toFixed(3),xmax:+(lon+dLon).toFixed(3),ymax:+(lat+dLat).toFixed(3)}}
+// Nearest gauges that are reporting. A gauge whose last reading is over maxAgeH old is dropped: a dead gauge is worse than none.
+function floodPick(gauges,lat,lon,nowMs,n,maxAgeH){const out=[];
+  for(const g of gauges||[]){const o=g&&g.status&&g.status.observed; if(!o||!fOk(o.primary)||!fOk(g.latitude)||!fOk(g.longitude))continue;
+    if(o.floodCategory==="out_of_service")continue; const at=Date.parse(o.validTime); if(!at||nowMs-at>(maxAgeH||36)*36e5)continue;
+    const f=g.status.forecast, fAt=f?Date.parse(f.validTime):NaN;
+    out.push({lid:g.lid,name:g.name,lat:g.latitude,lon:g.longitude,mi:milesBetween(lat,lon,g.latitude,g.longitude),now:o.primary,unit:o.primaryUnit||"ft",at,
+      cat:o.floodCategory||"not_defined",hasFcst:!!(f&&fOk(f.primary)&&fAt>0),fcstCat:f?f.floodCategory:null})}
+  out.sort((a,b)=>a.mi-b.mi); return n?out.slice(0,n):out}
+// Which gauges get read in full (flood stages, trend, hourly forecast). The nearest gauge is not always the one that matters:
+// a river 12 miles off that is forecast over its weir counts for more than a quiet one next door. So: the two nearest,
+// then up to three more that are at, or forecast to reach, action stage or higher, nearest first.
+const floodHot=g=>FLOOD_CATS.includes(g.cat)||FLOOD_CATS.includes(g.fcstCat);
+function floodFull(list){const out=(list||[]).slice(0,2); for(const g of list||[]){if(out.length>=5)break; if(!out.includes(g)&&floodHot(g))out.push(g)}
+  if(out.length<3&&list&&list[2]&&!out.includes(list[2]))out.push(list[2]); return out.sort((a,b)=>a.mi-b.mi)}
+// Flood stages for a gauge, lowest first, in the unit the gauge reports (feet, or flow where the gauge is rated in flow).
+function floodCats(detail,unit){const c=detail&&detail.flood&&detail.flood.categories, fl=detail&&detail.flood||{}, flow=/cfs/i.test(unit||"ft"), out=[];
+  if(!c)return out;
+  for(const k of FLOOD_CATS){const e=c[k]; if(!e)continue; let v=flow?e.flow:e.stage; if(!fOk(v)||v<=0&&flow)continue;
+    if(flow&&/^cfs$/i.test(fl.flowUnits||"")&&/kcfs/i.test(unit))v=v/1000;
+    out.push({k,stage:v})}
+  return out.sort((a,b)=>a.stage-b.stage)}
+function floodCatAt(v,cats){let k=null; for(const c of cats||[])if(v>=c.stage)k=c.k; return k}
+function floodSeries(data){const out=[]; for(const d of data||[]){const t=Date.parse(d.validTime); if(t&&fOk(d.primary))out.push({t,v:d.primary})} return out.sort((a,b)=>a.t-b.t)}
+// Trend from measured readings: change over the last 6 and 24 hours. Under a tenth of a foot in 6 hours reads as steady.
+function floodTrend(obs,nowMs){const s=floodSeries(obs).filter(p=>p.t<=nowMs+36e5); if(!s.length)return null;
+  const last=s[s.length-1], back=h=>{let best=null; for(const p of s){const d=Math.abs(p.t-(last.t-h*36e5)); if(d<=1.5*36e5&&(!best||d<best.d))best={d,p}} return best?+(last.v-best.p.v).toFixed(2):null};
+  const d6=back(6), d24=back(24), ref=d6!=null?d6:d24!=null?d24/4:null;
+  return {now:last.v,at:last.t,d6,d24,word:ref==null?"unknown":ref>=.1?"rising":ref<=-.1?"falling":"steady"}}
+// The forecast read against the flood stages: the crest, and for each stage the hour the river is forecast to reach it and to drop back under it.
+// The line starts at the last measured reading so a crossing between now and the first forecast hour is still timed.
+function floodOutlook(cats,last,fcst,nowMs){const f=floodSeries(fcst).filter(p=>p.t>nowMs-36e5); if(!f.length)return null;
+  const pts=last&&fOk(last.v)&&last.t<f[0].t?[{t:last.t,v:last.v}].concat(f):f; let crest=f[0];
+  for(const p of f)if(p.v>crest.v)crest=p;
+  const cross=(lvl,up)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1], b=pts[i];
+      if(up?(a.v<lvl&&b.v>=lvl):(a.v>=lvl&&b.v<lvl)){const t=a.t+(b.t-a.t)*(lvl-a.v)/(b.v-a.v); if(t>=nowMs-36e5)return Math.round(t)}} return null};
+  const start=pts[0].v, stages=[];
+  for(const c of cats||[]){const above=start>=c.stage, up=above?null:cross(c.stage,true); if(!above&&up==null)continue;
+    stages.push({k:c.k,stage:c.stage,above,upAt:up,downAt:(()=>{const from=above?pts[0].t:up; for(let i=1;i<pts.length;i++){const a=pts[i-1], b=pts[i]; if(b.t<=from)continue;
+      if(a.v>=c.stage&&b.v<c.stage)return Math.round(a.t+(b.t-a.t)*(c.stage-a.v)/(b.v-a.v))} return null})()})}
+  const end=f[f.length-1];
+  return {crest:{v:crest.v,t:crest.t},crestAtEnd:crest.t===end.t&&f.length>1&&crest.v>f[f.length-2].v,peakCat:floodCatAt(crest.v,cats),stages,until:end.t,rise:last&&fOk(last.v)?+(crest.v-last.v).toFixed(2):null}}
+// What the Weather Service says happens at the highest stage the river is forecast to reach (or is at now).
+function floodImpact(detail,v){let best=null; for(const i of (detail&&detail.flood&&detail.flood.impacts)||[])if(fOk(i.stage)&&i.stage<=v&&i.statement&&(!best||i.stage>best.stage))best={stage:i.stage,text:String(i.statement).trim()}; return best}
+// One number for the whole panel: 0 nothing, 1 action stage, 2 minor, 3 moderate, 4 major. Worst of now and forecast across the gauges read in full.
+function floodLevel(rows){let lv=0; for(const r of rows||[])for(const k of [r.catNow,r.out&&r.out.peakCat])lv=Math.max(lv,FLOOD_CATS.indexOf(k)+1); return lv}
+// NWS alerts that are about water: flood, flash flood, coastal flood, high surf is left out.
+function floodAlerts(features,nowMs){const out=[], seen={};
+  for(const f of features||[]){const p=f&&f.properties; if(!p||!/Flood|Hydrologic/i.test(p.event||""))continue; const ends=Date.parse(p.ends||p.expires||"");
+    if(ends&&ends<nowMs)continue; if(seen[p.event])continue; seen[p.event]=1;
+    out.push({event:p.event,headline:p.headline||p.event,ends:ends||null,warning:/Warning|Emergency/i.test(p.event)})}
+  return out.sort((a,b)=>(b.warning?1:0)-(a.warning?1:0))}
+if(typeof module!=="undefined")module.exports={floodFull,floodHot,FLOOD_CATS,FLOOD_WORD,floodBox,floodPick,floodCats,floodCatAt,floodSeries,floodTrend,floodOutlook,floodImpact,floodLevel,floodAlerts,wetWord,dayWeather,weatherWindow,weatherSum,mergeNws,windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

@@ -49,3 +49,25 @@ async function fetchObsMorning(lat,lon,date,tz){
       if(o){o.stn=id;return o}}catch(e){}}
   return null;
 }
+// River gauges and flood forecasts near the pin, from NOAA's National Water Prediction Service (api.water.noaa.gov), read directly.
+// One call lists every gauge in a box around the pin; the nearest few are then read in full: flood stages, the last month of
+// readings and the official forecast. Flood alerts for the pin come from the Weather Service alert feed.
+const NWPS="https://api.water.noaa.gov/nwps/v1/gauges";
+async function fetchFlood(lat,lon,nowMs){
+  lat=+lat; lon=+lon; let list=[], reach=45;
+  for(const mi of [45,90]){reach=mi; const b=floodBox(lat,lon,mi);
+    const j=await getJSON(`${NWPS}?bbox.xmin=${b.xmin}&bbox.ymin=${b.ymin}&bbox.xmax=${b.xmax}&bbox.ymax=${b.ymax}&srid=EPSG_4326`,25000);
+    list=floodPick(j.gauges,lat,lon,nowMs,12); if(list.length>=3)break}
+  const full=floodFull(list); // the two nearest, plus up to three more that are at or forecast to reach action stage or higher
+  await Promise.allSettled(full.map(async g=>{
+    const [dR,sR]=await Promise.allSettled([getJSON(`${NWPS}/${g.lid}`,25000),getJSON(`${NWPS}/${g.lid}/stageflow`,40000)]);
+    const d=dR.status==="fulfilled"?dR.value:null, s=sR.status==="fulfilled"?sR.value:null;
+    const unit=(s&&s.observed&&s.observed.primaryUnits)||g.unit, cats=floodCats(d,unit), tr=s?floodTrend(s.observed&&s.observed.data,nowMs):null;
+    const last=tr?{t:tr.at,v:tr.now}:{t:g.at,v:g.now}, fc=s&&s.forecast&&s.forecast.data&&s.forecast.data.length?s.forecast:null;
+    const out=fc&&(!fc.primaryUnits||fc.primaryUnits===unit)?floodOutlook(cats,last,fc.data,nowMs):null;
+    Object.assign(g,{full:!!(d||s),unit,cats,trend:tr,now:last.v,at:last.t,catNow:floodCatAt(last.v,cats),out,issued:fc&&out?fc.issuedTime:null,
+      impact:d?floodImpact(d,Math.max(last.v,out?out.crest.v:-1e9)):null,tz:d&&d.timeZone||null,
+      credit:d&&d.dataAttribution&&d.dataAttribution[0]?d.dataAttribution[0].abbrev:null,noFcst:d&&!out?(d.forecastReliability||""):""})}));
+  let alerts=null; try{alerts=floodAlerts((await getJSON(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`)).features,nowMs)}catch(e){}
+  return {at:nowMs,reach,gauges:list,alerts};
+}
