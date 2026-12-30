@@ -61,13 +61,14 @@ const arrow=deg=>{ // deg = where the wind comes FROM. The shape points down (so
   p.setAttribute("transform",`rotate(${Math.round(deg||0)} 8 8)`);s.appendChild(p);return s};
 function render(){
   const sp=spot(); $("spotName").textContent=sp?sp.name:"Pick a spot";
-  $("welcome").hidden=!!sp; $("fogP").hidden=!sp; $("floodP").hidden=!sp;
+  $("welcome").hidden=!!sp; $("fogP").hidden=!sp; $("floodP").hidden=!sp; $("dayFlood").hidden=true;
   const has=!!(RES&&sp&&RES.spotId===sp.id);
   for(const id of ["dayP","nowP","repP","prefP"])$(id).hidden=!has;
   const box=$("days"), left=box.scrollLeft; box.textContent=""; $("src").textContent=""; $("daysCap").textContent=""; $("dayWx").hidden=true;
   if(!has)return;
   const sm=spotModel(S.prefs[sp.id],S.log[sp.id]), B=(score,r)=>bpgFor(score,sm,r.c);
   renderPrefs(sp,sm);
+  const FD=floodDayTags(sp); // flood tag for each forecast day, from the river panel's last read for this spot
   RES.days.forEach((r,i)=>{
     const b=el("button","day"); b.type="button"; b.setAttribute("aria-pressed",i===SEL);
     const dd=new Date(r.date+"T12:00"), g=grade(r.score);
@@ -77,6 +78,7 @@ function render(){
       el("span","pill "+g[1],g[0].split(".")[0]),
       el("span","w",(sw=>sw?`${Math.round(sw.w)>=1&&sw.d!=null?compass(sw.d)+" ":""}${Math.round(sw.w)} mph${sw.g>sw.w+2?`, gusts ${Math.round(sw.g)}`:""}`:`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`)(shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz))),
       el("span","fg",r.fog?`Fog risk ${r.fog}`:""),
+      FD[r.date]?el("span","fl l"+FD[r.date].lv,FD[r.date].label):"",
       el("span","st",(st=>st?`Shoot ${st.startTxt} to ${st.endTxt}`:"")(shootTimes(r.date,sp.lat,sp.lon,RES.tz))));
     const on=OPEN&&i===SEL; b.setAttribute("aria-expanded",on); b.setAttribute("aria-controls","dayWx");
     b.appendChild(el("span","more",on?"Hide weather \u25B4":"Tap for weather \u25BE"));
@@ -87,6 +89,7 @@ function render(){
   const r=RES.days[SEL]||RES.days[0], dd=new Date(r.date+"T12:00");
   $("dayH").textContent=dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+": "+grade(r.score)[0];
   const mu=spotMult(sm,r.c);
+  const fd=FD[r.date]; $("dayFlood").hidden=!fd; if(fd){$("dayFlood").className="dayflood l"+fd.lv; $("dayFloodT").textContent=fd.label+"."; $("dayFloodW").textContent=fd.why}
   $("daySum").textContent=`About ${B(r.score,r).toFixed(1)} birds a gun, 6 AM to noon${B(r.score,r)>=sm.limit-1?", limit possible":""}. ${r.note||""}${mu.why.length?` Your log: ${mu.why.join("; ")}.`:""}`.trim();
   const st=shootTimes(r.date,sp.lat,sp.lon,RES.tz);
   $("shoot").textContent=st?`${st.startTxt} to ${st.endTxt}`:"";
@@ -285,7 +288,7 @@ const FLOOD={spot:null,at:0,busy:false,gen:0,data:null};
 const fFt=(v,u)=>(Math.abs(v)>=100?v.toFixed(1):v.toFixed(2)).replace(/(\.\d)0$/,"$1")+" "+(u||"ft");
 const fHour=(ms,tz)=>{const t=Math.round(ms/36e5)*36e5; try{return new Date(t).toLocaleString([], {weekday:"short",hour:"numeric",timeZone:tz||undefined})}catch(e){return new Date(t).toLocaleString([], {weekday:"short",hour:"numeric"})}};
 const fChg=(d,u)=>(d>0?"up ":"down ")+fFt(Math.abs(d),u);
-function floodCard(g,tz){const c=el("div","fg"), h=el("h3"), a=el("a",null,g.name); a.href="https://water.noaa.gov/gauges/"+encodeURIComponent(g.lid); a.target="_blank"; a.rel="noopener"; h.appendChild(a); c.appendChild(h);
+function floodCard(g,tz){const c=el("div","gauge"), h=el("h3"), a=el("a",null,g.name); a.href="https://water.noaa.gov/gauges/"+encodeURIComponent(g.lid); a.target="_blank"; a.rel="noopener"; h.appendChild(a); c.appendChild(h);
   c.appendChild(el("p","sub",`${g.mi<10?g.mi.toFixed(1):Math.round(g.mi)} miles from your spot. Read ${fmtTime(g.at,tz)}.`));
   const lv=el("div","lvl"); lv.appendChild(el("span","big",fFt(g.now,g.unit)));
   const tr=g.trend, word=tr&&tr.word!=="unknown"?tr.word:null; if(word)lv.appendChild(el("span","tag"+(word==="rising"?" up":""),word));
@@ -315,6 +318,9 @@ function floodHeadline(d,tz){const rows=d.gauges.filter(g=>g.full), lv=floodLeve
   const any=rows.some(g=>g.out);
   return {lv:0,text:(any?"No river gauge near this spot is at or forecast to reach action stage.":"No river gauge near this spot is at action stage. None of the nearest gauges has a forecast, so this is readings only.")+(up?` Biggest rise coming: ${up.name}, ${fChg(up.out.rise,up.unit)} by ${fHour(up.out.crest.t,tz)}.`:"")}}
 function floodTz(d){const sp=spot(), g=d&&d.gauges.find(x=>x.tz); if(RES&&sp&&RES.spotId===sp.id&&RES.tz)return RES.tz; try{if(g)new Date().toLocaleString([], {timeZone:g.tz}); return g?g.tz:undefined}catch(e){return undefined}} // the spot's own clock, else the nearest gauge's, else the phone's
+function floodDayTags(sp){const d=FLOOD.data; if(!d||!RES||!sp||FLOOD.spot!==sp.id+":"+sp.lat+","+sp.lon)return {};
+  try{return floodDays(d.gauges.filter(g=>g.full),d.alerts,RES.days.map(r=>r.date),RES.tz,Date.now())}catch(e){return {}}}
+$("dayFloodGo").onclick=()=>{show("spots");setTimeout(()=>$("floodP").scrollIntoView({block:"start"}),60)};
 function floodShow(d){const tz=floodTz(d), h=floodHeadline(d,tz), head=$("floodHead"); head.className="floodhead l"+h.lv; head.textContent=h.text;
   const al=$("floodAlerts"); al.textContent=""; for(const a of d.alerts||[]){const p=el("p","floodalert"); p.appendChild(el("b",null,a.event+". ")); p.appendChild(document.createTextNode(a.headline.replace(/^.*? issued /,"Issued ")+".")); al.appendChild(p)}
   const list=$("floodList"); list.textContent=""; for(const g of d.gauges)if(g.full)list.appendChild(floodCard(g,tz));
@@ -327,8 +333,9 @@ async function floodRun(force){
   const sp=spot(); if(!sp)return; const key=sp.id+":"+sp.lat+","+sp.lon, same=FLOOD.spot===key;
   if(same&&(FLOOD.busy||(!force&&Date.now()-FLOOD.at<15*6e4)))return;
   const gen=++FLOOD.gen, live=()=>gen===FLOOD.gen; FLOOD.busy=true; FLOOD.spot=key; FLOOD.at=Date.now();
+  $("floodH").textContent="Rivers and flooding near "+sp.name; // the Spot tab can show a new pin on the map: say which saved spot this is for
   if(!same){FLOOD.data=null; $("floodHead").className="floodhead wait"; $("floodHead").textContent="Checking the river gauges near "+sp.name+"..."; for(const id of ["floodAlerts","floodList","floodMore"])$(id).textContent=""; $("floodMoreBox").hidden=true; $("floodCap").textContent=""; $("floodAgain").hidden=true}
-  try{const d=await fetchFlood(sp.lat,sp.lon,Date.now()); if(live()){FLOOD.data=d; floodShow(d)}}
+  try{const d=await fetchFlood(sp.lat,sp.lon,Date.now()); if(live()){FLOOD.data=d; floodShow(d); if(RES&&RES.spotId===sp.id)render()}} // redraw the day boxes so their flood tags show
   catch(e){if(live()){FLOOD.at=0; if(FLOOD.data)$("floodCap").textContent="Could not reach the river gauges just now. Showing what was read "+fmtTime(FLOOD.data.at,floodTz(FLOOD.data))+".";
     else{$("floodHead").className="floodhead wait"; $("floodHead").textContent="Could not reach the river gauge service. Check your signal and try again."} $("floodAgain").hidden=false}}
   finally{if(live())FLOOD.busy=false}
@@ -352,7 +359,7 @@ renderWeights();
 // ---------- tabs ----------
 function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
-  window.scrollTo(0,0); if(v==="forecast"&&spot()){fogRun();floodRun()} if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="refuges"&&typeof refugesShow==="function")refugesShow(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
+  window.scrollTo(0,0); if(v==="forecast"&&spot()){fogRun();floodRun()} if(v==="spots"){initMap();if(spot())floodRun()} if(v==="log")renderLog(); if(v==="refuges"&&typeof refugesShow==="function")refugesShow(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
 // Header dropdown: every saved spot, one tap to switch. With no saved spots it goes straight to the map.
 function spotMenu(open){const m=$("spotMenu"), b=$("spotBtn"); if(open&&!S.spots.length){show("spots");return}
