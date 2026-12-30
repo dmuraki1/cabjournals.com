@@ -21,10 +21,10 @@ const fake = { beta: { messages: { create: (p: any) => { seen.push(structuredClo
   const res = JSON.parse(p.messages.at(-1).content[0].content);
   return Promise.resolve({ stop_reason: "end_turn", content: [{ type: "text", text: `Yolo had ${res.areas[0].hunters} hunters \u2014 fine.`, citations: [{ type: "web_search_result_location", url: "https://wildlife.ca.gov/x", title: "CDFW" }, { type: "web_search_result_location", url: "javascript:alert(1)", title: "bad" }] }], usage: { input_tokens: 2, output_tokens: 2, server_tool_use: { web_search_requests: 1 } } });
 } } } };
-const out = await ask(fake as any, d, { question: "yolo last saturday", history: [{ role: "user", text: "hi" }, { role: "assistant", text: "hello" }], forecast: "Sat 12/26, 2.4, birds a gun", today: "2026-12-22" });
+const out = await ask(fake as any, d, { question: "yolo last saturday", history: [{ role: "user", text: "hi" }, { role: "assistant", text: "hello" }], forecast: "Sat 12/26, 2.4, birds a gun", spots: 'SPOT "North pond"\n  2026-12-26: 2.4 birds a gun', today: "2026-12-22" });
 ok(out.answer === `Yolo had ${row[1]} hunters, fine.`, "answer uses the tool result, em dash removed: " + out.answer);
 ok(out.sources.length === 1 && out.sources[0].url === "https://wildlife.ca.gov/x", "only https sources kept");
-ok(seen[0].messages.length === 3 && seen[0].messages[2].content.includes("Sat 12/26") && seen[0].messages[2].content.includes("2026-12-22"), "history, forecast and date passed");
+ok(seen[0].messages.length === 3 && seen[0].messages[2].content.includes("Sat 12/26") && seen[0].messages[2].content.includes("2026-12-22") && seen[0].messages[2].content.includes('SPOT "North pond"'), "history, forecast, spots and date passed");
 ok(seen[1].messages[3].role === "assistant" && seen[1].messages[4].content[0].tool_use_id === "t1", "tool result sent back");
 ok(seen[0].tool_choice === undefined && seen[0].thinking === undefined && seen[0].fallbacks === "default", "request shape");
 const ref = await ask({ beta: { messages: { create: () => Promise.resolve({ stop_reason: "refusal", content: [], usage: {} }) } } } as any, d, { question: "x" });

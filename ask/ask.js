@@ -59,8 +59,10 @@ function forecast(){
 const hist=[];
 function askAI(q){
   const ctl=typeof AbortController==="function"?new AbortController():null, timer=ctl&&setTimeout(()=>ctl.abort(),45000);
-  return fetch(AI_URL,{method:"POST",headers:{"Content-Type":"application/json",apikey:AI_KEY,Authorization:"Bearer "+AI_KEY},signal:ctl?ctl.signal:undefined,
-    body:JSON.stringify({question:q,history:hist.slice(-8),forecast:forecast(),today:today()})})
+  // In the app, add the hunter's own spots (names, forecast mornings, logged hunts; never coordinates).
+  const spots=d=>{try{return typeof askContext==="function"?askContext(d):""}catch(e){return ""}};
+  return load().catch(()=>null).then(d=>fetch(AI_URL,{method:"POST",headers:{"Content-Type":"application/json",apikey:AI_KEY,Authorization:"Bearer "+AI_KEY},signal:ctl?ctl.signal:undefined,
+    body:JSON.stringify({question:q,history:hist.slice(-8),forecast:forecast(),spots:spots(d),today:today()})}))
     .then(r=>r.json().catch(()=>({})).then(j=>{if(!r.ok||!j.answer){const e=new Error(j.error||String(r.status));e.code=j.error||r.status;throw e}return j}))
     .finally(()=>clearTimeout(timer));
 }
@@ -73,7 +75,7 @@ function init(){
   const x=el("button",null,"\u00d7");x.type="button";x.setAttribute("aria-label","Close");head.appendChild(x);
   const log=el("div","cabask-log");log.setAttribute("role","log");log.setAttribute("aria-live","polite");
   const chips=el("div","cabask-chips");
-  const src=el("p","cabask-src");src.append("Numbers from ");const a=el("a",null,"CDFW hunt results");a.href="https://wildlife.ca.gov/Hunting/Waterfowl";a.rel="noopener";a.target="_blank";src.append(a,ai?". Answers are written by AI and can be wrong: confirm rules with CDFW. Your question is sent to our server to answer it.":". Check in counts, not a forecast.");
+  const src=el("p","cabask-src");src.append("Numbers from ");const a=el("a",null,"CDFW hunt results");a.href="https://wildlife.ca.gov/Hunting/Waterfowl";a.rel="noopener";a.target="_blank";src.append(a,ai?". Answers are written by AI and can be wrong: confirm rules with CDFW. Your question"+(up?", spot names, forecast and hunt log":"")+" go to our server to answer it, never your spot's location.":". Check in counts, not a forecast.");
   const form=el("form","cabask-form"), inp=el("input"), send=el("button",null,"Ask");
   inp.type="text";inp.placeholder=ai?"Ask anything about the hunt":"Yolo last Saturday";inp.setAttribute("aria-label","Your question");inp.autocomplete="off";inp.maxLength=ai?400:200;inp.enterKeyHint="send";send.type="submit";
   form.append(inp,send);box.append(head,log,chips,src,form);document.body.append(btn,box);
@@ -90,7 +92,7 @@ function init(){
         log.scrollTop=log.scrollHeight})
       .catch(e=>local(e.code==="daily_limit"?"The AI answers are used up for today, so this is the plain refuge lookup.":"The AI helper is not answering right now, so this is the plain refuge lookup."))
       .finally(()=>{send.disabled=false})};
-  for(const c of ai?["Yolo last Saturday","Best refuge last weekend","What is the duck limit this season?","Which morning looks best?"]:["Yolo last Saturday","Best refuge last weekend","Gray Lodge this season","Which refuges?"]){const b=el("button",null,c);b.type="button";b.addEventListener("click",()=>ask(c));chips.appendChild(b)}
+  for(const c of ai?["Yolo last Saturday","Best refuge last weekend","What is the duck limit this season?",up?"Which of my spots is best tomorrow?":"Which morning looks best?"]:["Yolo last Saturday","Best refuge last weekend","Gray Lodge this season","Which refuges?"]){const b=el("button",null,c);b.type="button";b.addEventListener("click",()=>ask(c));chips.appendChild(b)}
   let greeted=false;
   const open=()=>{box.hidden=false;btn.hidden=true;btn.style.display="none";if(!greeted){greeted=true;say(ai?"Ask me anything about the hunt: how a refuge shot, which morning looks best, rules and season dates, gear. I look up state refuge counts and search the web when I need to.":"Ask me how any California refuge or wildlife area shot on a given day. Name the place and the day.","a");load().catch(()=>{})}inp.focus()};
   const close=()=>{box.hidden=true;btn.hidden=false;btn.style.display="";btn.focus()};
