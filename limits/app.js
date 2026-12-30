@@ -522,3 +522,24 @@ if(spot()){run();fogRun();floodRun()}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)return; if(STALE){location.reload();return}
   if(SWREG)SWREG.update().catch(()=>{}); if(spot()&&!$("v-forecast").hidden){fogRun();floodRun()}
   if(spot()&&(!RES||Date.now()-RES.at>30*60000))run()});
+
+// ---------- what the Ask box may tell the AI about this hunter's spots ----------
+// Plain text built on the phone and sent only with a question: each saved spot's name, its forecast mornings,
+// refuges near it (distance rounded to 5 miles) and the last logged hunts. Never coordinates.
+function askContext(rf){
+  try{
+    const C=window.AskCore, today=todayIn(RES&&RES.tz), out=[], act=spot();
+    for(const s of S.spots.slice(0,8)){
+      const sm=spotModel(S.prefs[s.id],S.log[s.id]), sc=S.scores[s.id]||{}, days=Object.keys(sc).filter(d=>d>=today).sort().slice(0,5), FD=act&&act.id===s.id?floodDayTags(s):{};
+      const near=rf&&C?rf.areas.filter(a=>a.at).map(a=>({n:a.name,m:C.miles(s.lat,s.lon,a.at[0],a.at[1])})).filter(a=>a.m<=60).sort((a,b)=>a.m-b.m).slice(0,4).map(a=>`${a.n} about ${Math.max(5,Math.round(a.m/5)*5)} mi`):[];
+      out.push(`SPOT "${String(s.name).slice(0,40)}"${act&&act.id===s.id?" (open now)":""}${near.length?"; refuges near it: "+near.join(", "):""}`);
+      if(!days.length)out.push("  no forecast loaded on this phone yet (the hunter has not opened this spot lately)");
+      for(const d of days){const c=(S.conds[s.id]||{})[d]||null, w=(S.wx[s.id]||{})[d]||null, f=FD[d];
+        out.push(`  ${d}: ${bpgFor(sc[d],sm,c).toFixed(1)} birds a gun${w||c?"; "+wxLine({w,c}):""}${f?"; water: "+f.label:""}`)}
+    }
+    const hunts=[];for(const s of S.spots)for(const e of S.log[s.id]||[])if(e&&e.date)hunts.push({s,e});
+    hunts.sort((a,b)=>a.e.date<b.e.date?1:-1);
+    if(hunts.length){out.push("HUNT LOG, newest first:");for(const h of hunts.slice(0,15))out.push(`  ${h.e.date} at "${String(h.s.name).slice(0,40)}": ${h.e.birds} birds, ${h.e.guns} gun${h.e.guns>1?"s":""}${wxLine(h.e)?"; "+wxLine(h.e):""}`)}
+    return out.join("\n").slice(0,5000);
+  }catch(e){return ""}
+}
