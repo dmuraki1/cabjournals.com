@@ -437,6 +437,23 @@ function shootTimes(date,lat,lon,tz){const s=sunTimes(date,lat,lon);if(!s)return
   const f=ms=>new Intl.DateTimeFormat("en-US",{timeZone:tz,hour:"numeric",minute:"2-digit"}).format(new Date(ms)).replace(/\u202f/g," ");
   const start=morro?zonedMs(date,7,0,tz):Math.ceil(s.rise/6e4)*6e4-18e5+SHOOT_MARGIN_MIN*6e4;
   return {start,end,sunrise:rise,startTxt:f(start),endTxt:f(end),sunriseTxt:f(rise),morro}}
+// Wind at the minute legal shooting starts. The feeds are hourly, so the reading is read between the two hours
+// on either side of the start (6:57 AM is nearly all of the 7 AM hour). Direction is blended as a vector so 350 and 10
+// come out north, not south. hours: [{h,w,g,d}] as on a forecast day. Null when the hours do not cover the start.
+function windAt(hours,hr){
+  const H=(hours||[]).filter(x=>x&&x.w!=null).sort((a,b)=>a.h-b.h); if(!H.length||hr==null||isNaN(hr))return null;
+  let a=null,b=null; for(const x of H){if(x.h<=hr)a=x; else if(!b)b=x}
+  if(!a||!b){const one=a||b; return Math.abs(one.h-hr)<=1?{w:one.w,g:one.g!=null?Math.max(one.g,one.w):null,d:one.d!=null?one.d:null}:null}
+  if(b.h-a.h>2)return null;
+  const k=(hr-a.h)/(b.h-a.h), mix=(x,y)=>x==null?y:y==null?x:x+(y-x)*k, R=Math.PI/180, w=mix(a.w,b.w), g=mix(a.g,b.g);
+  let d=null; if(a.d!=null&&b.d!=null){const u=(1-k)*Math.sin(a.d*R)*Math.max(a.w,.1)+k*Math.sin(b.d*R)*Math.max(b.w,.1), v=(1-k)*Math.cos(a.d*R)*Math.max(a.w,.1)+k*Math.cos(b.d*R)*Math.max(b.w,.1); d=(Math.atan2(u,v)/R+360)%360}
+  else d=a.d!=null?a.d:b.d;
+  return {w,g:g!=null?Math.max(g,w):null,d}}
+// The wind reading for one forecast day at its legal shoot time start, at this pin. Null where there is no shoot time
+// or the hourly forecast does not reach it; the caller then falls back to the morning figure and says so.
+function shootWind(hours,date,lat,lon,tz){const st=shootTimes(date,lat,lon,tz); if(!st)return null;
+  const p=new Intl.DateTimeFormat("en-US",{timeZone:tz,hourCycle:"h23",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(st.start)), n=t=>+p.find(x=>x.type===t).value;
+  const hr=n("hour")%24+n("minute")/60, r=windAt(hours,hr); return r?{...r,hr,startTxt:st.startTxt}:null}
 // ---------- five mornings and good-morning alerts ----------
 // The next five mornings from the raw feeds. After noon today's morning is over, so the list starts tomorrow.
 // Used by the web app and by the phone app's background check, so both show the same numbers.
@@ -513,4 +530,4 @@ function passwordProblem(pw,u){pw=String(pw||"");
   if(u&&normUser(u).length>=3&&pw.toLowerCase().includes(normUser(u)))return "Keep your username out of your password.";
   if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
   return null}
-if(typeof module!=="undefined")module.exports={sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

@@ -64,7 +64,7 @@ function render(){
   $("welcome").hidden=!!sp; $("fogP").hidden=!sp;
   const has=!!(RES&&sp&&RES.spotId===sp.id);
   for(const id of ["dayP","nowP","repP","prefP"])$(id).hidden=!has;
-  const box=$("days"); box.textContent=""; $("src").textContent="";
+  const box=$("days"); box.textContent=""; $("src").textContent=""; $("daysCap").textContent="";
   if(!has)return;
   const sm=spotModel(S.prefs[sp.id],S.log[sp.id]), B=(score,r)=>bpgFor(score,sm,r.c);
   renderPrefs(sp,sm);
@@ -75,7 +75,7 @@ function render(){
       el("span","sc",B(r.score,r).toFixed(1)),el("span","rg",r.weatherOnly?"birds a gun, weather only":r.low!=null?`birds a gun, could run ${B(r.low,r).toFixed(1)} to ${B(r.high,r).toFixed(1)}`:"birds a gun"),
       B(r.score,r)>=sm.limit-1?el("span","lim","Limit possible"):"",
       el("span","pill "+g[1],g[0].split(".")[0]),
-      el("span","w",`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`),
+      el("span","w",(sw=>sw?`${Math.round(sw.w)>=1&&sw.d!=null?compass(sw.d)+" ":""}${Math.round(sw.w)} mph${sw.g>sw.w+2?`, gusts ${Math.round(sw.g)}`:""}`:`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`)(shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz))),
       el("span","fg",r.fog?`Fog risk ${r.fog}`:""),
       el("span","st",(st=>st?`Shoot ${st.startTxt} to ${st.endTxt}`:"")(shootTimes(r.date,sp.lat,sp.lon,RES.tz))));
     b.onclick=()=>{SEL=i;render()}; box.appendChild(b);
@@ -89,13 +89,18 @@ function render(){
   $("shootCap").textContent=st?(st.morro?`Morro Bay rule: on or next to the waters of Morro Bay shooting starts at 7:00 AM and ends at sunset. Sunrise at your pin is ${st.sunriseTxt}.`
     :`Half an hour before sunrise to sunset, figured for your pin. Sunrise is ${st.sunriseTxt}. The start has one minute of margin built in so it is never ahead of the state's printed shoot time table.`)+" That is the California and federal rule for ducks and geese. Refuges, clubs and other states can set tighter hours, so check the rules where you hunt."
     :"The sun does not rise and set here on this day, so there is no shoot time to figure.";
+  const sw=shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz), ws=Math.round(r.wind);
+  $("shootWindV").textContent=sw?`${Math.round(sw.w)} mph${Math.round(sw.w)>=1&&sw.d!=null?" from the "+compass(sw.d):""}${sw.g>sw.w+2?`, gusts to ${Math.round(sw.g)}`:""}`:"";
+  $("shootWindCap").textContent=sw?`This is the forecast wind at ${sw.startTxt}, the minute legal shooting starts, and it is the wind shown on each day above. The feed is hourly, so it is read between the hours on either side.${Math.abs(ws-Math.round(sw.w))>=3?` Wind ${ws>sw.w?"builds":"drops"} later: the windiest three hours of the morning run ${ws} mph, and that is what the Wind points below are scored on.`:" The Wind points below are scored on the windiest three hours of the morning."}`
+    :st?"The hourly forecast does not reach shoot time on this day, so the wind shown is the windiest three hours of 6 AM to noon.":"";
+  $("daysCap").textContent=RES.days.some(x=>shootWind(x.hours,x.date,sp.lat,sp.lon,RES.tz))?"Wind on each day is the forecast at legal shoot time start, not the peak of the morning.":"";
   const hb=$("hours"); hb.textContent="";
   const top=Math.max(15,...r.hours.map(h=>Math.max(h.w||0,h.g||0)));
-  for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":""));
+  for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":"")+(sw&&Math.round(sw.hr)===h.h?" sh":""));
     const col=el("div","col"), gu=el("i","gu"), ba=el("i");
     gu.style.height=Math.round(100*(h.g||0)/top)+"%"; ba.style.height=Math.max(2,Math.round(100*(h.w||0)/top))+"%"; col.append(gu,ba);
     c.append(el("span","mph",Math.round(h.w||0)),col,arrow(h.d||0),el("span","t",hr12(h.h))); c.title=`${hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}`; hb.appendChild(c)}
-  $("hoursCap").textContent=`Miles per hour, 5 AM to noon. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed. Source: ${r.windSrc==="nws"?"National Weather Service forecast grid":"model backup, the Weather Service grid did not load"}.`;
+  $("hoursCap").textContent=`Miles per hour, 5 AM to noon. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed.${sw?" The outlined hour is the one closest to shoot time.":""} Source: ${r.windSrc==="nws"?"National Weather Service forecast grid":"model backup, the Weather Service grid did not load"}.`;
   const fb=$("factors"); fb.textContent="";
   const W=weightsOf(S.weights);
   for(const key of Object.keys(WEIGHTS).sort((a,b)=>W[b]-W[a])){if(!W[key])continue;const f=r.f[key], row=el("div","factor"+(f?"":" na"));
