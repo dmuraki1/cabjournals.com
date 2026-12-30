@@ -375,13 +375,23 @@ function expandGrid(series,tz,conv){const out={};for(const v of (series&&series.
     for(let i=0;i<n;i++)out[localKey(new Date(+t0+i*36e5),tz)]=conv?conv(v.value):v.value}return out}
 const toMph=(v,unit)=>v==null?null:/m_s/.test(unit||"")?v*2.23694:/kn|kt/.test(unit||"")?v*1.15078:/mi_h|mph/.test(unit||"")?v:v*.621371;
 // Lay the Weather Service grid over the model rows: wind, gusts, direction and sky come from NWS wherever it has them.
+// Rain, snow or storms in one hour of the Weather Service grid's weather list, as a word for the day's weather table. "" when the hour is dry
+// or the grid only gives a slight chance. Display only.
+function wetWord(list){let best="";const rank={"T-storms":4,Snow:3,Rain:2,Showers:2,Drizzle:1};
+  for(const x of list||[]){if(!x||!x.weather||/slight/.test(x.coverage||""))continue;const w=x.weather, sure=/likely|definite|numerous|widespread|occasional|periods|frequent|intermittent/.test(x.coverage||"");
+    const word=/thunder/.test(w)?"T-storms":/snow|sleet|ice|freezing/.test(w)?"Snow":/shower/.test(w)?"Showers":/rain/.test(w)?"Rain":/drizzle/.test(w)?"Drizzle":""; if(!word)continue;
+    const out=sure?word:"Chance "+word.toLowerCase().replace("t-storms","storms"); if(!best||rank[word]+(sure?10:0)>best.r){best={r:rank[word]+(sure?10:0),t:out}}}
+  return best?best.t:""}
+const wetCode=c=>c>=95?"T-storms":(c>=71&&c<=77)||c===85||c===86?"Snow":c>=80&&c<=82?"Showers":c>=61&&c<=67?"Rain":c>=51&&c<=57?"Drizzle":""; // the model's weather code, used when the grid did not load
 function mergeNws(rows,grid,tz){
   if(!grid)return rows; const P=grid, u=k=>P[k]&&P[k].uom;
   const ws=expandGrid(P.windSpeed,tz,v=>toMph(v,u("windSpeed"))), wg=expandGrid(P.windGust,tz,v=>toMph(v,u("windGust"))), wd=expandGrid(P.windDirection,tz), sky=expandGrid(P.skyCover,tz), wxs=expandGrid(P.weather,tz), vis=expandGrid(P.visibility,tz,v=>v==null?null:/km/.test(u("visibility")||"")?v*.621371:v/1609.34);
+  const tmp=expandGrid(P.temperature,tz,v=>v==null?null:/degF/.test(u("temperature")||"")?v:v*9/5+32), pop=expandGrid(P.probabilityOfPrecipitation,tz);
   for(const r of rows){const k=r.t.slice(0,13); r.windModel=r.wind;
     if(ws[k]!=null){r.wind=ws[k];r.windSrc="nws"; if(wg[k]!=null)r.gust=Math.max(wg[k],ws[k]); if(wd[k]!=null)r.dir=wd[k]}
     if(sky[k]!=null){r.cloud=sky[k];r.skySrc="nws"}
     if(vis[k]!=null)r.visNws=vis[k];
+    if(tmp[k]!=null)r.tempNws=tmp[k]; if(pop[k]!=null)r.pop=pop[k]; if(Array.isArray(wxs[k]))r.wetNws=wetWord(wxs[k]); // shown on the day's weather table only; scoring keeps its own fields
     const w=Array.isArray(wxs[k])?wxs[k].filter(x=>x&&/fog/.test(x.weather||"")):[];
     if(Array.isArray(wxs[k])){const cv=x=>{const c=x.coverage||"", dense=/heavy/.test(x.intensity||""); // "heavy" is the grid's tag for dense fog
         return /widespread|definite|likely|numerous/.test(c)?1:/areas|scattered/.test(c)?(dense?.75:.6):(dense?.4:.3)};
@@ -409,6 +419,51 @@ function fogRead(st){const ok=st.filter(s=>s.visMi!=null||s.ceil!=null);if(!ok.l
 // STAR live loop sector for the pin (5 minute imagery, a picture rather than a map).
 function starSector(lat,lon){if(lon<-105)return {sat:"G18",sec:lon<-114?(lat>=42?"pnw":"psw"):(lat>=41?"nr":"sr")};
   return {sat:"G19",sec:lon<-97?(lat>=40?"np":"sp"):lon<-87?(lat>=37?"umv":"smv"):lat>=40?(lon<-78?"cgl":"ne"):"se"}}
+// ---------- legal shoot time ----------
+// Sunrise and sunset from the NOAA solar calculator equations (Meeus), with the standard 0.833 degree allowance for
+// refraction and the sun's disk: the same definition the almanacs and the state shoot time tables use. Pure math, no feed.
+// date "YYYY-MM-DD" is the local day at the spot. Returns UTC ms, or null where the sun does not rise or set that day.
+function sunTimes(date,lat,lon){const R=Math.PI/180, sin=x=>Math.sin(x*R), cos=x=>Math.cos(x*R), tan=x=>Math.tan(x*R);
+  const day0=Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8,10));
+  const at=min=>{const T=((day0+min*6e4)/864e5+2440587.5-2451545)/36525;
+    const L0=(280.46646+T*(36000.76983+T*.0003032))%360, M=357.52911+T*(35999.05029-.0001537*T), e=.016708634-T*(.000042037+.0000001267*T);
+    const C=sin(M)*(1.914602-T*(.004817+.000014*T))+sin(2*M)*(.019993-.000101*T)+sin(3*M)*.000289, om=125.04-1934.136*T;
+    const app=L0+C-.00569-.00478*sin(om), ob=23+(26+(21.448-T*(46.815+T*(.00059-T*.001813)))/60)/60+.00256*cos(om);
+    const dec=Math.asin(sin(ob)*sin(app))/R, y=tan(ob/2)**2;
+    const eqt=4*(y*sin(2*L0)-2*e*sin(M)+4*e*y*sin(M)*cos(2*L0)-.5*y*y*sin(4*L0)-1.25*e*e*sin(2*M))/R;
+    const ch=cos(90.833)/(cos(lat)*cos(dec))-tan(lat)*tan(dec);
+    return {noon:720-4*lon-eqt, ha:Math.abs(ch)>1?null:Math.acos(ch)/R}};
+  const solve=sign=>{let m=720-4*lon;for(let i=0;i<3;i++){const a=at(m);if(a.ha==null)return null;m=a.noon+sign*4*a.ha}return day0+m*6e4};
+  const rise=solve(-1), set=solve(1);return rise==null||set==null?null:{rise,set}}
+// Legal shoot time for waterfowl: one-half hour before sunrise to sunset (California 14 CCR 506, same as the federal
+// rule in 50 CFR 20.23). Rounded to the safe side: the start rounds up to the next whole minute, plus one minute of
+// margin, and the end rounds down. With that margin the start is never ahead of the state's printed shoot time table
+// (the one a warden carries) in any of its 12 areas, and the end is never after it. Sunrise is shown to the nearest minute.
+const SHOOT_MARGIN_MIN=1;
+// The one California exception: on or next to the waters of Morro Bay shooting starts at 7:00 AM.
+const MORRO={lat:35.34,lon:-120.85,mi:5};
+function shootTimes(date,lat,lon,tz){const s=sunTimes(date,lat,lon);if(!s)return null;
+  const rise=Math.round(s.rise/6e4)*6e4, end=Math.floor(s.set/6e4)*6e4, morro=milesBetween(lat,lon,MORRO.lat,MORRO.lon)<=MORRO.mi;
+  const f=ms=>new Intl.DateTimeFormat("en-US",{timeZone:tz,hour:"numeric",minute:"2-digit"}).format(new Date(ms)).replace(/\u202f/g," ");
+  const start=morro?zonedMs(date,7,0,tz):Math.ceil(s.rise/6e4)*6e4-18e5+SHOOT_MARGIN_MIN*6e4;
+  return {start,end,sunrise:rise,startTxt:f(start),endTxt:f(end),sunriseTxt:f(rise),morro}}
+// Wind at the minute legal shooting starts. The feeds are hourly, so the reading is read between the two hours
+// on either side of the start (6:57 AM is nearly all of the 7 AM hour). Direction is blended as a vector so 350 and 10
+// come out north, not south. hours: [{h,w,g,d}] as on a forecast day. Null when the hours do not cover the start.
+function windAt(hours,hr){
+  const H=(hours||[]).filter(x=>x&&x.w!=null).sort((a,b)=>a.h-b.h); if(!H.length||hr==null||isNaN(hr))return null;
+  let a=null,b=null; for(const x of H){if(x.h<=hr)a=x; else if(!b)b=x}
+  if(!a||!b){const one=a||b; return Math.abs(one.h-hr)<=1?{w:one.w,g:one.g!=null?Math.max(one.g,one.w):null,d:one.d!=null?one.d:null}:null}
+  if(b.h-a.h>2)return null;
+  const k=(hr-a.h)/(b.h-a.h), mix=(x,y)=>x==null?y:y==null?x:x+(y-x)*k, R=Math.PI/180, w=mix(a.w,b.w), g=mix(a.g,b.g);
+  let d=null; if(a.d!=null&&b.d!=null){const u=(1-k)*Math.sin(a.d*R)*Math.max(a.w,.1)+k*Math.sin(b.d*R)*Math.max(b.w,.1), v=(1-k)*Math.cos(a.d*R)*Math.max(a.w,.1)+k*Math.cos(b.d*R)*Math.max(b.w,.1); d=(Math.atan2(u,v)/R+360)%360}
+  else d=a.d!=null?a.d:b.d;
+  return {w,g:g!=null?Math.max(g,w):null,d}}
+// The wind reading for one forecast day at its legal shoot time start, at this pin. Null where there is no shoot time
+// or the hourly forecast does not reach it; the caller then falls back to the morning figure and says so.
+function shootWind(hours,date,lat,lon,tz){const st=shootTimes(date,lat,lon,tz); if(!st)return null;
+  const p=new Intl.DateTimeFormat("en-US",{timeZone:tz,hourCycle:"h23",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(st.start)), n=t=>+p.find(x=>x.type===t).value;
+  const hr=n("hour")%24+n("minute")/60, r=windAt(hours,hr); return r?{...r,hr,startTxt:st.startTxt}:null}
 // ---------- five mornings and good-morning alerts ----------
 // The next five mornings from the raw feeds. After noon today's morning is over, so the list starts tomorrow.
 // Used by the web app and by the phone app's background check, so both show the same numbers.
@@ -420,9 +475,28 @@ function forecastDays(model,nws,north,rep,pool,nowMs,prefs,weights){
     days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
       f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
       c:r.c,wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
-      hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))})}
+      hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir})),wx:wxSnap(r.m),wxh:dayWeather(rows,d)})}
   return {tz,today,days,next:comingHours(rows,nowKey,8)};
 }
+// One date's weather hour by hour, 3 AM to 9 PM, for the panel that opens when a day is tapped. Display only: nothing here is scored.
+// Wind, sky and visibility are the Weather Service grid where it answered (src "nws"); temperature and chance of rain too.
+// Rain amount and pressure are the model's. t temp F, pop chance of rain %, rain inches, vis miles, p pressure hPa.
+function dayWeather(rows,date){const n1=v=>v==null||isNaN(v)?null:Math.round(v*10)/10;
+  return rows.filter(r=>r.t.slice(0,10)===date&&+r.t.slice(11,13)>=3&&+r.t.slice(11,13)<=21).map(r=>{
+    const fc=r.fogCov!=null?r.fogCov:(r.code===45||r.code===48||(r.vis!=null&&r.vis<1000))?1:0, t=r.tempNws!=null?r.tempNws:r.temp;
+    const wet=fc>=.6?"":r.wetNws!=null?r.wetNws:wetCode(r.code);
+    return {h:+r.t.slice(11,13),sky:wet||skyWord(r.cloud,fc),wet:!!wet,cloud:n1(r.cloud),fog:fc,t:n1(t),pop:r.pop!=null?Math.round(r.pop):null,rain:r.rain!=null?Math.round(r.rain*100)/100:null,
+      w:n1(r.wind),g:n1(r.gust),d:r.dir!=null?Math.round(r.dir):null,vis:r.visNws!=null?n1(r.visNws):r.vis!=null?n1(r.vis/1609.34):null,p:n1(r.p),
+      src:r.windSrc==="nws"?"nws":"model",tSrc:r.tempNws!=null?"nws":"model"}})}
+// The hours of dayWeather between two clock hours (the legal shooting day), and the short read on them: temperature range,
+// top chance of rain, rain total, lowest visibility, and which way the pressure moved.
+function weatherWindow(hours,fromHr,toHr){return (hours||[]).filter(x=>x.h>=Math.floor(fromHr)&&x.h<=Math.ceil(toHr))}
+function weatherSum(hours){const H=hours||[]; if(!H.length)return null; const pk=k=>H.map(x=>x[k]).filter(v=>v!=null&&!isNaN(v));
+  const t=pk("t"), pop=pk("pop"), rain=pk("rain"), vis=pk("vis"), p=pk("p"), w=pk("w"), g=pk("g"), dp=p.length>1?p[p.length-1]-p[0]:null;
+  return {lo:t.length?Math.round(Math.min(...t)):null,hi:t.length?Math.round(Math.max(...t)):null,pop:pop.length?Math.max(...pop):null,
+    rain:rain.length?Math.round(rain.reduce((a,b)=>a+b,0)*100)/100:null,minVis:vis.length?Math.min(...vis):null,fogHours:H.filter(x=>x.fog>=.6).length,patchyHours:H.filter(x=>x.fog>0&&x.fog<.6).length,
+    windMax:w.length?Math.round(Math.max(...w)):null,gustMax:g.length?Math.round(Math.max(...g)):null,
+    pIn:p.length?Math.round(p[0]*.02953*100)/100:null,pEndIn:p.length?Math.round(p[p.length-1]*.02953*100)/100:null,pTrend:dp==null?null:dp>=1.5?"rising":dp<=-1.5?"falling":"steady"}}
 // The next n hours at the pin, starting with the current hour: what the sky is forecast to do.
 const skyWord=(cloud,fogCov)=>fogCov>=.6?"Fog":fogCov>0?"Patchy fog":cloud==null?"":cloud<25?"Clear":cloud<60?"Partly cloudy":cloud<88?"Mostly cloudy":"Overcast";
 function comingHours(rows,nowKey,n){
@@ -485,4 +559,77 @@ function passwordProblem(pw,u){pw=String(pw||"");
   if(u&&normUser(u).length>=3&&pw.toLowerCase().includes(normUser(u)))return "Keep your username out of your password.";
   if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
   return null}
-if(typeof module!=="undefined")module.exports={wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// ---------- flood and river levels ----------
+// River gauges come from NOAA's National Water Prediction Service (the Weather Service's own river forecasts), fetched in feeds.js.
+// Everything here is pure: pick the gauges nearest a pin, read the trend, and find the hour a forecast crosses each flood stage.
+const FLOOD_CATS=["action","minor","moderate","major"], FLOOD_WORD={action:"action stage",minor:"minor flood stage",moderate:"moderate flood stage",major:"major flood stage"};
+const fOk=v=>typeof v==="number"&&isFinite(v)&&v>-900;
+function floodBox(lat,lon,mi){const dLat=mi/69, dLon=mi/(69*Math.max(.2,Math.cos(lat*Math.PI/180)));
+  return {xmin:+(lon-dLon).toFixed(3),ymin:+(lat-dLat).toFixed(3),xmax:+(lon+dLon).toFixed(3),ymax:+(lat+dLat).toFixed(3)}}
+// Nearest gauges that are reporting. A gauge whose last reading is over maxAgeH old is dropped: a dead gauge is worse than none.
+function floodPick(gauges,lat,lon,nowMs,n,maxAgeH){const out=[];
+  for(const g of gauges||[]){const o=g&&g.status&&g.status.observed; if(!o||!fOk(o.primary)||!fOk(g.latitude)||!fOk(g.longitude))continue;
+    if(o.floodCategory==="out_of_service")continue; const at=Date.parse(o.validTime); if(!at||nowMs-at>(maxAgeH||36)*36e5)continue;
+    const f=g.status.forecast, fAt=f?Date.parse(f.validTime):NaN;
+    out.push({lid:g.lid,name:g.name,lat:g.latitude,lon:g.longitude,mi:milesBetween(lat,lon,g.latitude,g.longitude),now:o.primary,unit:o.primaryUnit||"ft",at,
+      cat:o.floodCategory||"not_defined",hasFcst:!!(f&&fOk(f.primary)&&fAt>0),fcstCat:f?f.floodCategory:null})}
+  out.sort((a,b)=>a.mi-b.mi); return n?out.slice(0,n):out}
+// Which gauges get read in full (flood stages, trend, hourly forecast). The nearest gauge is not always the one that matters:
+// a river 12 miles off that is forecast over its weir counts for more than a quiet one next door. So: the two nearest,
+// then up to three more that are at, or forecast to reach, action stage or higher, nearest first.
+const floodHot=g=>FLOOD_CATS.includes(g.cat)||FLOOD_CATS.includes(g.fcstCat);
+function floodFull(list){const out=(list||[]).slice(0,2); for(const g of list||[]){if(out.length>=5)break; if(!out.includes(g)&&floodHot(g))out.push(g)}
+  if(out.length<3&&list&&list[2]&&!out.includes(list[2]))out.push(list[2]); return out.sort((a,b)=>a.mi-b.mi)}
+// Flood stages for a gauge, lowest first, in the unit the gauge reports (feet, or flow where the gauge is rated in flow).
+function floodCats(detail,unit){const c=detail&&detail.flood&&detail.flood.categories, fl=detail&&detail.flood||{}, flow=/cfs/i.test(unit||"ft"), out=[];
+  if(!c)return out;
+  for(const k of FLOOD_CATS){const e=c[k]; if(!e)continue; let v=flow?e.flow:e.stage; if(!fOk(v)||v<=0&&flow)continue;
+    if(flow&&/^cfs$/i.test(fl.flowUnits||"")&&/kcfs/i.test(unit))v=v/1000;
+    out.push({k,stage:v})}
+  return out.sort((a,b)=>a.stage-b.stage)}
+function floodCatAt(v,cats){let k=null; for(const c of cats||[])if(v>=c.stage)k=c.k; return k}
+function floodSeries(data){const out=[]; for(const d of data||[]){const t=Date.parse(d.validTime); if(t&&fOk(d.primary))out.push({t,v:d.primary})} return out.sort((a,b)=>a.t-b.t)}
+// Trend from measured readings: change over the last 6 and 24 hours. Under a tenth of a foot in 6 hours reads as steady.
+function floodTrend(obs,nowMs){const s=floodSeries(obs).filter(p=>p.t<=nowMs+36e5); if(!s.length)return null;
+  const last=s[s.length-1], back=h=>{let best=null; for(const p of s){const d=Math.abs(p.t-(last.t-h*36e5)); if(d<=1.5*36e5&&(!best||d<best.d))best={d,p}} return best?+(last.v-best.p.v).toFixed(2):null};
+  const d6=back(6), d24=back(24), ref=d6!=null?d6:d24!=null?d24/4:null;
+  return {now:last.v,at:last.t,d6,d24,word:ref==null?"unknown":ref>=.1?"rising":ref<=-.1?"falling":"steady"}}
+// The forecast read against the flood stages: the crest, and for each stage the hour the river is forecast to reach it and to drop back under it.
+// The line starts at the last measured reading so a crossing between now and the first forecast hour is still timed.
+function floodOutlook(cats,last,fcst,nowMs){const f=floodSeries(fcst).filter(p=>p.t>nowMs-36e5); if(!f.length)return null;
+  const pts=last&&fOk(last.v)&&last.t<f[0].t?[{t:last.t,v:last.v}].concat(f):f; let crest=f[0];
+  for(const p of f)if(p.v>crest.v)crest=p;
+  const cross=(lvl,up)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1], b=pts[i];
+      if(up?(a.v<lvl&&b.v>=lvl):(a.v>=lvl&&b.v<lvl)){const t=a.t+(b.t-a.t)*(lvl-a.v)/(b.v-a.v); if(t>=nowMs-36e5)return Math.round(t)}} return null};
+  const start=pts[0].v, stages=[];
+  for(const c of cats||[]){const above=start>=c.stage, up=above?null:cross(c.stage,true); if(!above&&up==null)continue;
+    stages.push({k:c.k,stage:c.stage,above,upAt:up,downAt:(()=>{const from=above?pts[0].t:up; for(let i=1;i<pts.length;i++){const a=pts[i-1], b=pts[i]; if(b.t<=from)continue;
+      if(a.v>=c.stage&&b.v<c.stage)return Math.round(a.t+(b.t-a.t)*(c.stage-a.v)/(b.v-a.v))} return null})()})}
+  const end=f[f.length-1];
+  return {crest:{v:crest.v,t:crest.t},crestAtEnd:crest.t===end.t&&f.length>1&&crest.v>f[f.length-2].v,peakCat:floodCatAt(crest.v,cats),stages,until:end.t,rise:last&&fOk(last.v)?+(crest.v-last.v).toFixed(2):null}}
+// What the Weather Service says happens at the highest stage the river is forecast to reach (or is at now).
+function floodImpact(detail,v){let best=null; for(const i of (detail&&detail.flood&&detail.flood.impacts)||[])if(fOk(i.stage)&&i.stage<=v&&i.statement&&(!best||i.stage>best.stage))best={stage:i.stage,text:String(i.statement).trim()}; return best}
+// One number for the whole panel: 0 nothing, 1 action stage, 2 minor, 3 moderate, 4 major. Worst of now and forecast across the gauges read in full.
+function floodLevel(rows){let lv=0; for(const r of rows||[])for(const k of [r.catNow,r.out&&r.out.peakCat])lv=Math.max(lv,FLOOD_CATS.indexOf(k)+1); return lv}
+// NWS alerts that are about water: flood, flash flood, coastal flood, high surf is left out.
+function floodAlerts(features,nowMs){const out=[], seen={};
+  for(const f of features||[]){const p=f&&f.properties; if(!p||!/Flood|Hydrologic/i.test(p.event||""))continue; const ends=Date.parse(p.ends||p.expires||"");
+    if(ends&&ends<nowMs)continue; if(seen[p.event])continue; seen[p.event]=1;
+    out.push({event:p.event,headline:p.headline||p.event,from:Date.parse(p.onset||p.effective||"")||null,ends:ends||null,warning:/Warning|Emergency/i.test(p.event),watch:/Watch|Advisory/i.test(p.event)})}
+  return out.sort((a,b)=>(b.warning?1:0)-(a.warning?1:0))}
+// Which forecast days carry a flood tag. A day is tagged when, at any hour of that calendar day at the spot:
+// a gauge read in full is at or forecast at action stage or higher, or a flood watch, advisory or warning covers the pin.
+// Returns {date:{lv,label,why}}. lv 2 = flooding (minor stage or higher, or a warning), lv 1 = heads up (action stage, watch or advisory).
+// A gauge over a stage with no forecast only tags today: nothing says how long it lasts.
+function floodDays(rows,alerts,dates,tz,nowMs){const out={};
+  for(const date of dates||[]){const d0=zonedMs(date,0,0,tz), d1=d0+864e5, hit=(a,b)=>a<d1&&b>d0; let rank=-1, who=null, warn=null, watch=null;
+    for(const g of rows||[]){
+      if(g.out)for(const s of g.out.stages){const from=s.above?nowMs:s.upAt, to=s.downAt||g.out.until, r=FLOOD_CATS.indexOf(s.k);
+        if(from!=null&&hit(from,Math.max(to,from+1))&&(r>rank||(r===rank&&who&&g.mi<who.mi))){rank=r;who=g}}
+      else if(g.catNow&&hit(nowMs,nowMs+1)){const r=FLOOD_CATS.indexOf(g.catNow); if(r>rank||(r===rank&&who&&g.mi<who.mi)){rank=r;who=g}}}
+    for(const a of alerts||[]){if(!hit(a.from||nowMs,a.ends||(a.from||nowMs)+864e5))continue; if(a.warning)warn=warn||a; else if(a.watch)watch=watch||a}
+    if(rank<0&&!warn&&!watch)continue;
+    const stage=rank>=0?FLOOD_WORD[FLOOD_CATS[rank]]:null, why=[]; if(who)why.push(`${who.name}${who.mi>=1?` (${Math.round(who.mi)} mi)`:""} at ${stage}`); if(warn)why.push(warn.event); if(watch)why.push(watch.event);
+    out[date]={lv:rank>=1||warn?2:1,label:rank>=1?"Flood: "+stage.replace(" flood stage","")+" stage":warn?warn.event:rank===0?"River at action stage":watch.event,why:why.join(". ")+"."}}
+  return out}
+if(typeof module!=="undefined")module.exports={floodDays,floodFull,floodHot,FLOOD_CATS,FLOOD_WORD,floodBox,floodPick,floodCats,floodCatAt,floodSeries,floodTrend,floodOutlook,floodImpact,floodLevel,floodAlerts,wetWord,dayWeather,weatherWindow,weatherSum,mergeNws,windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

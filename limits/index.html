@@ -23,6 +23,7 @@
   <div class="wrap bar">
     <div class="brand"><img src="logo-mark.png" alt="CAB Limits" width="64" height="44"><span>Hunt<br>forecast</span></div>
     <button class="spotbtn" id="spotBtn" type="button" aria-label="Change spot" aria-haspopup="true" aria-expanded="false"><span id="spotName">Pick a spot</span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button class="acctbtn" id="acctBtn" type="button" aria-label="Account: sign in or create one"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1-4.5 4-6 8-6s7 1.5 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <div class="spotmenu" id="spotMenu" hidden></div>
   </div>
 </header>
@@ -43,6 +44,8 @@
     </div>
     <p id="status" class="status" role="status"></p>
     <div id="days" class="days"></div>
+    <section id="dayWx" class="panel daywx" hidden aria-live="polite"></section>
+    <p id="daysCap" class="small muted"></p>
 
     <section id="repP" class="panel" hidden>
       <h2>What are you seeing?</h2>
@@ -120,6 +123,13 @@
     <section id="dayP" class="panel" hidden>
       <h2 id="dayH"></h2>
       <p id="daySum" class="muted"></p>
+      <p id="dayFlood" class="dayflood" hidden><b id="dayFloodT"></b> <span id="dayFloodW"></span> <button class="lnk" id="dayFloodGo" type="button">See the rivers on the Spot tab</button></p>
+      <h3>Legal shoot time</h3>
+      <p id="shoot" class="shoot"></p>
+      <p id="shootCap" class="small muted"></p>
+      <h3>Wind at shoot time</h3>
+      <p id="shootWindV" class="shoot"></p>
+      <p id="shootWindCap" class="small muted"></p>
       <h3>Wind by the hour</h3>
       <div id="hours" class="hours"></div>
       <p id="hoursCap" class="small muted"></p>
@@ -148,6 +158,18 @@
       </div>
       <p id="spotMsg" class="small muted"></p>
     </div>
+    <section id="floodP" class="panel" hidden>
+      <h2 id="floodH">Rivers and flooding near your spot</h2>
+      <p id="floodHead" class="floodhead">Checking the river gauges...</p>
+      <div id="floodAlerts"></div>
+      <div id="floodList" class="floodlist"></div>
+      <div id="floodMoreBox" hidden>
+        <h3>Other gauges nearby</h3>
+        <ul id="floodMore" class="floodmore"></ul>
+      </div>
+      <p id="floodCap" class="small muted"></p>
+      <button class="btn ghost" id="floodAgain" type="button" hidden>Check rivers again</button>
+    </section>
     <div class="panel" id="savedP" hidden>
       <h2>Saved spots</h2>
       <ul id="spotList" class="list"></ul>
@@ -219,8 +241,9 @@
     </div>
     <div class="panel">
       <h2>Your account</h2>
+      <p id="acMsg" class="notice" role="status"></p>
       <div id="acOut">
-        <p class="muted">Members share hunts and see where birds are, by zone. Sign in with your username and password. Signing in also keeps your saved spots, hunt log, bird reports and settings on your account, so they come back on any phone or browser.</p>
+        <p class="muted">An account keeps your saved spots, hunt log, bird reports and settings, so they come back on any phone or browser. Free. Sign in with your username and password.</p>
         <div class="seg" role="tablist" aria-label="Account">
           <button type="button" id="auInTab" role="tab" aria-selected="true">Sign in</button>
           <button type="button" id="auUpTab" role="tab" aria-selected="false">Create account</button>
@@ -228,9 +251,10 @@
         <form id="auIn" class="auf" autocomplete="on" novalidate>
           <label for="siUser">Username or email<input id="siUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
           <label for="siPass">Password<input id="siPass" type="password" autocomplete="current-password" maxlength="72"></label>
+          <label class="chk"><input id="siShow" type="checkbox"> Show password</label>
           <div class="row"><button class="btn" id="siGo" type="submit">Sign in</button><button class="btn ghost" id="rsOpen" type="button">No password yet, or forgot it</button></div>
           <div id="rsBox" hidden>
-            <p class="small">One time only: we email you a code, you pick a password, and from then on you sign in with the password. Accounts made with an emailed code before use this to set their first password.</p>
+            <p class="small">One time only: we email you a code, you type it here and pick a password. From then on you sign in with the password. Accounts made with an emailed code before use this to set their first password.</p>
             <label for="rsEmail">Email on the account<input id="rsEmail" type="email" autocomplete="email" inputmode="email"></label>
             <div class="row"><button class="btn ghost" id="rsSend" type="button">Email me a code</button></div>
             <div id="rsCodeRow" hidden>
@@ -249,11 +273,12 @@
           <label class="chk"><input id="suShow" type="checkbox"> Show password</label>
           <div class="row"><button class="btn" id="suGo" type="submit">Create account</button></div>
           <div id="suCodeRow" hidden>
-            <p class="small">We emailed a 6 digit code to confirm your email. This is the only time you need one. Check spam too.</p>
+            <p class="small">We emailed you a code to confirm your email. Type it here. This is the only time you need one. Check spam too.</p>
             <div class="row">
               <label class="grow" for="suCode">Code<input id="suCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
               <button class="btn" id="suVerify" type="button">Finish</button>
             </div>
+            <button class="btn ghost" id="suAgain" type="button">Send a new code</button>
           </div>
         </form>
       </div>
@@ -284,7 +309,6 @@
           <button class="btn danger" id="acDel" type="button">Delete my account</button>
         </div>
       </div>
-      <p id="acMsg" class="small muted"></p>
       <p class="small"><a href="privacy.html">Privacy and terms</a></p>
     </div>
   </section>
@@ -299,7 +323,7 @@
       <dl>
         <dt><label for="wt-local">Birds around</label> <input class="wt" id="wt-local" data-k="local" type="number" inputmode="numeric" min="0" max="40" step="1" value="23" aria-label="Birds around points"></dt><dd>Your own report. Few birds scales the whole day down by up to 40 percent. With no report, or one older than six days, the forecast is weather only: it assumes average birds and tops out at three quarters of your best-morning number (3.0 birds a gun at the starting estimate), so only your own eyes can make a morning a Go. A report expires after six days, and fades toward average if a big storm or a hard freeze up north lands after it.</dd>
         <dt>Member reports</dt><dd>Signed-in members who share a hunt add to the Birds around factor for everyone near them. The app uses the median birds per gun from your zone (about 10 miles across) and the zones next door over the last six days, newer reports counting more. Your own report always wins. With fewer than three members reporting in your zone, the morning still can't grade above Good. Members see only zones, never pins.</dd>
-        <dt><label for="wt-wind">Wind</label> <input class="wt" id="wt-wind" data-k="wind" type="number" inputmode="numeric" min="0" max="40" step="1" value="20" aria-label="Wind points"></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus.</dd>
+        <dt><label for="wt-wind">Wind</label> <input class="wt" id="wt-wind" data-k="wind" type="number" inputmode="numeric" min="0" max="40" step="1" value="20" aria-label="Wind points"></dt><dd>Light is 0 to 5 mph, medium 6 to 10, strong 11 and up. Scored on the windiest three hours of the morning. North wind gets a small bonus. The wind shown on each forecast day is a different reading: the forecast at the minute legal shooting starts.</dd>
         <dt><label for="wt-push">Storm cycle</label> <input class="wt" id="wt-push" data-k="push" type="number" inputmode="numeric" min="0" max="40" step="1" value="11" aria-label="Storm cycle points"></dt><dd>Every storm in the last two weeks is sized 1 to 5 from its rain, wind, pressure drop and the cold behind it. One to three days after a storm scores highest. Birds go stale as the days pile up with no weather. A hard freeze 275 miles north also scores high, since freeze-up pushes birds down.</dd>
         <dt><label for="wt-sky">Fog and sun</label> <input class="wt" id="wt-sky" data-k="sky" type="number" inputmode="numeric" min="0" max="40" step="1" value="11" aria-label="Fog and sun points"></dt><dd>Wind plus sun is the best morning. Fog burning off into flat, calm overcast is the worst and holds the day under one bird a gun. Fog is scored hour by hour: patchy fog that a north wind lifts by mid-morning into sun counts as an ideal morning, fog over most of the morning holds it to 1.6, calm overcast to 1.8, and patchy fog with no wind behind it to 2.6. Forecast fog wording is only good a day or two out, so each morning also gets a fog risk from the setup: wet ground, a calm clear night, high pressure, and air close to saturation.</dd>
         <dt><label for="wt-moon">Moon</label> <input class="wt" id="wt-moon" data-k="moon" type="number" inputmode="numeric" min="0" max="40" step="1" value="5" aria-label="Moon points"></dt><dd>A full moon lets birds feed all night and fly late.</dd>
@@ -310,6 +334,7 @@
       <p><b>Wind right now:</b> the nearest Weather Service observing station.</p>
       <p><b>Weather in your hunt log:</b> each logged hunt keeps that morning's weather, 6 AM to noon. Once the morning is over the app asks the nearest Weather Service observing station what it measured and marks it measured. The station list goes back about a week, so a hunt logged later than that keeps the Weather Service forecast the app had for that morning, marked forecast.</p>
       <p><b>Fog right now:</b> the GeoColor picture from NOAA's GOES-West or GOES-East weather satellite, served as a map by NASA GIBS. It updates every 10 minutes and runs about an hour behind; the live loop link goes to NOAA's own page, about 10 minutes behind. The station table is the latest Weather Service reading from the stations nearest your pin. Cameras are looked up for whichever spot is showing: for spots in California, ALERTCalifornia fire lookout cameras (UC San Diego) and Caltrans highway cameras within 30 miles, and anywhere in the country U.S. Geological Survey river cameras within 40 miles. Town names show faintly through from the OpenStreetMap street map underneath.</p>
+      <p><b>Rivers and flooding:</b> the river panel is on the Spot tab. A forecast day gets a flood tag when a gauge read in full is at or forecast at action stage or higher at any hour of that day, or a flood watch, advisory or warning covers your pin; the tag does not change the birds per gun number. River gauges and river forecasts from NOAA's National Water Prediction Service, the Weather Service's own river forecast centers, read directly from api.water.noaa.gov. The app lists the gauges within about 45 miles of your pin (90 where gauges are sparse) and reads the nearest two in full, plus any that are at or forecast to reach action stage. For each it shows the level now, whether it is rising or falling over the last 6 and 24 hours, the forecast crest, and the hour the forecast crosses each official flood stage, rounded to the hour. Many gauges have readings but no forecast; the app says so. Flood watches and warnings for your pin come from the Weather Service alert feed. A gauge tells you what the river is doing at the gauge. It does not know your road, your levee or your blind, so learn what level puts your own access under and watch that number.</p>
       <p><b>Pressure and the last two weeks of rain:</b> Open-Meteo's archive of NOAA model data. It also fills in when the Weather Service is unreachable, and the app says so when that happens.</p>
       <p>Works anywhere the National Weather Service forecasts: the 50 states.</p>
       <h2>Put it on your phone</h2>

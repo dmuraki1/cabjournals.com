@@ -6,7 +6,8 @@ const KEY="cabhunt1";
 // A sign-in link from the member email lands here with the session in the page address. Take it before the spot
 // address replaces it; members.js finishes the sign-in.
 const AUTH_HASH=/access_token=/.test(location.hash)?location.hash.slice(1):null;
-if(AUTH_HASH)history.replaceState(null,"",location.pathname+location.search);
+const AUTH_ERR=!AUTH_HASH&&/(^#|&)error_code=/.test(location.hash); // an emailed link that had expired or was already used
+if(AUTH_HASH||AUTH_ERR)history.replaceState(null,"",location.pathname+location.search);
 const blank=()=>({spots:[],active:null,reports:{},log:{},scores:{},conds:{},wx:{},prefs:{},last:{},cams:{},weights:null});
 let S=blank(), LGED=null, LGSP=null; // LGED, LGSP: date and spot id of the logged hunt being edited
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j&&Array.isArray(j.spots))S=Object.assign(blank(),j)}catch(e){}
@@ -32,7 +33,7 @@ const hr12=h=>(h%12||12)+(h<12?"a":"p");
 // Weather feeds (getJSON, fetchModel, fetchNorth, fetchNws) live in feeds.js.
 
 // ---------- forecast ----------
-let RES=null, SEL=0, BUSY=false;
+let RES=null, SEL=0, BUSY=false, OPEN=false; // OPEN: the tapped day's weather panel is showing under the day strip
 async function run(){
   const sp=spot(); if(!sp||BUSY)return; BUSY=true;
   const st=$("status"); st.className="status"; st.textContent="Pulling the Weather Service forecast for "+sp.name+"...";
@@ -44,7 +45,7 @@ async function run(){
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
     const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id],S.weights); // the next five mornings, scored in core.js with this spot's settings
-    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c;const w=wxSnap(r.m);if(w)(S.wx[sp.id]=S.wx[sp.id]||{})[r.date]=w}
+    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c;const w=r.wx;if(w)(S.wx[sp.id]=S.wx[sp.id]||{})[r.date]=w}
     RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
@@ -60,13 +61,14 @@ const arrow=deg=>{ // deg = where the wind comes FROM. The shape points down (so
   p.setAttribute("transform",`rotate(${Math.round(deg||0)} 8 8)`);s.appendChild(p);return s};
 function render(){
   const sp=spot(); $("spotName").textContent=sp?sp.name:"Pick a spot";
-  $("welcome").hidden=!!sp; $("fogP").hidden=!sp;
+  $("welcome").hidden=!!sp; $("fogP").hidden=!sp; $("floodP").hidden=!sp; $("dayFlood").hidden=true;
   const has=!!(RES&&sp&&RES.spotId===sp.id);
   for(const id of ["dayP","nowP","repP","prefP"])$(id).hidden=!has;
-  const box=$("days"); box.textContent=""; $("src").textContent="";
+  const box=$("days"), left=box.scrollLeft; box.textContent=""; $("src").textContent=""; $("daysCap").textContent=""; $("dayWx").hidden=true;
   if(!has)return;
   const sm=spotModel(S.prefs[sp.id],S.log[sp.id]), B=(score,r)=>bpgFor(score,sm,r.c);
   renderPrefs(sp,sm);
+  const FD=floodDayTags(sp); // flood tag for each forecast day, from the river panel's last read for this spot
   RES.days.forEach((r,i)=>{
     const b=el("button","day"); b.type="button"; b.setAttribute("aria-pressed",i===SEL);
     const dd=new Date(r.date+"T12:00"), g=grade(r.score);
@@ -74,21 +76,38 @@ function render(){
       el("span","sc",B(r.score,r).toFixed(1)),el("span","rg",r.weatherOnly?"birds a gun, weather only":r.low!=null?`birds a gun, could run ${B(r.low,r).toFixed(1)} to ${B(r.high,r).toFixed(1)}`:"birds a gun"),
       B(r.score,r)>=sm.limit-1?el("span","lim","Limit possible"):"",
       el("span","pill "+g[1],g[0].split(".")[0]),
-      el("span","w",`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`),
-      el("span","fg",r.fog?`Fog risk ${r.fog}`:""));
-    b.onclick=()=>{SEL=i;render()}; box.appendChild(b);
+      el("span","w",(sw=>sw?`${Math.round(sw.w)>=1&&sw.d!=null?compass(sw.d)+" ":""}${Math.round(sw.w)} mph${sw.g>sw.w+2?`, gusts ${Math.round(sw.g)}`:""}`:`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`)(shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz))),
+      el("span","fg",r.fog?`Fog risk ${r.fog}`:""),
+      FD[r.date]?el("span","fl l"+FD[r.date].lv,FD[r.date].label):"",
+      el("span","st",(st=>st?`Shoot ${st.startTxt} to ${st.endTxt}`:"")(shootTimes(r.date,sp.lat,sp.lon,RES.tz))));
+    const on=OPEN&&i===SEL; b.setAttribute("aria-expanded",on); b.setAttribute("aria-controls","dayWx");
+    b.appendChild(el("span","more",on?"Hide weather \u25B4":"Tap for weather \u25BE"));
+    b.onclick=()=>{OPEN=!(OPEN&&i===SEL);SEL=i;render();if(OPEN)$("dayWx").scrollIntoView({block:"nearest",behavior:"smooth"})}; box.appendChild(b);
   });
+  box.scrollLeft=left; // a tap redraws the strip: keep it where the hunter had scrolled it
+  renderDayWx(sp);
   const r=RES.days[SEL]||RES.days[0], dd=new Date(r.date+"T12:00");
   $("dayH").textContent=dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+": "+grade(r.score)[0];
   const mu=spotMult(sm,r.c);
+  const fd=FD[r.date]; $("dayFlood").hidden=!fd; if(fd){$("dayFlood").className="dayflood l"+fd.lv; $("dayFloodT").textContent=fd.label+"."; $("dayFloodW").textContent=fd.why}
   $("daySum").textContent=`About ${B(r.score,r).toFixed(1)} birds a gun, 6 AM to noon${B(r.score,r)>=sm.limit-1?", limit possible":""}. ${r.note||""}${mu.why.length?` Your log: ${mu.why.join("; ")}.`:""}`.trim();
+  const st=shootTimes(r.date,sp.lat,sp.lon,RES.tz);
+  $("shoot").textContent=st?`${st.startTxt} to ${st.endTxt}`:"";
+  $("shootCap").textContent=st?(st.morro?`Morro Bay rule: on or next to the waters of Morro Bay shooting starts at 7:00 AM and ends at sunset. Sunrise at your pin is ${st.sunriseTxt}.`
+    :`Half an hour before sunrise to sunset, figured for your pin. Sunrise is ${st.sunriseTxt}. The start has one minute of margin built in so it is never ahead of the state's printed shoot time table.`)+" That is the California and federal rule for ducks and geese. Refuges, clubs and other states can set tighter hours, so check the rules where you hunt."
+    :"The sun does not rise and set here on this day, so there is no shoot time to figure.";
+  const sw=shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz), ws=Math.round(r.wind);
+  $("shootWindV").textContent=sw?`${Math.round(sw.w)} mph${Math.round(sw.w)>=1&&sw.d!=null?" from the "+compass(sw.d):""}${sw.g>sw.w+2?`, gusts to ${Math.round(sw.g)}`:""}`:"";
+  $("shootWindCap").textContent=sw?`This is the forecast wind at ${sw.startTxt}, the minute legal shooting starts, and it is the wind shown on each day above. The feed is hourly, so it is read between the hours on either side.${Math.abs(ws-Math.round(sw.w))>=3?` Wind ${ws>sw.w?"builds":"drops"} later: the windiest three hours of the morning run ${ws} mph, and that is what the Wind points below are scored on.`:" The Wind points below are scored on the windiest three hours of the morning."}`
+    :st?"The hourly forecast does not reach shoot time on this day, so the wind shown is the windiest three hours of 6 AM to noon.":"";
+  $("daysCap").textContent=RES.days.some(x=>shootWind(x.hours,x.date,sp.lat,sp.lon,RES.tz))?"Wind on each day is the forecast at legal shoot time start, not the peak of the morning.":"";
   const hb=$("hours"); hb.textContent="";
   const top=Math.max(15,...r.hours.map(h=>Math.max(h.w||0,h.g||0)));
-  for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":""));
+  for(const h of r.hours){const c=el("div","hr"+(h.h<6?" out":"")+((h.w||0)<6?" lt":"")+(sw&&Math.round(sw.hr)===h.h?" sh":""));
     const col=el("div","col"), gu=el("i","gu"), ba=el("i");
     gu.style.height=Math.round(100*(h.g||0)/top)+"%"; ba.style.height=Math.max(2,Math.round(100*(h.w||0)/top))+"%"; col.append(gu,ba);
     c.append(el("span","mph",Math.round(h.w||0)),col,arrow(h.d||0),el("span","t",hr12(h.h))); c.title=`${hr12(h.h)}: ${Math.round(h.w||0)} mph from the ${compass(h.d||0)}, gusts ${Math.round(h.g||0)}`; hb.appendChild(c)}
-  $("hoursCap").textContent=`Miles per hour, 5 AM to noon. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed. Source: ${r.windSrc==="nws"?"National Weather Service forecast grid":"model backup, the Weather Service grid did not load"}.`;
+  $("hoursCap").textContent=`Miles per hour, 5 AM to noon. Solid bar is steady wind, faded bar is gusts, the arrow shows where the wind is headed.${sw?" The outlined hour is the one closest to shoot time.":""} Source: ${r.windSrc==="nws"?"National Weather Service forecast grid":"model backup, the Weather Service grid did not load"}.`;
   const fb=$("factors"); fb.textContent="";
   const W=weightsOf(S.weights);
   for(const key of Object.keys(WEIGHTS).sort((a,b)=>W[b]-W[a])){if(!W[key])continue;const f=r.f[key], row=el("div","factor"+(f?"":" na"));
@@ -109,6 +128,38 @@ function render(){
   else nb.append(el("span","meta","No nearby Weather Service station reported wind on this pull."));
   const rep=S.reports[sp.id]; $("repLvl").value=rep?rep.lvl:""; $("repDate").value=rep?rep.d:todayIn(RES.tz);
   $("src").textContent=(RES.nws&&RES.nws.ok?`Wind, sky and fog: National Weather Service ${RES.nws.office} forecast grid${RES.nws.place?" near "+RES.nws.place:""}, issued ${fmtTime(RES.nws.issued,RES.tz)}. `:"The Weather Service did not answer, so wind is from the model backup. ")+`Storm history and pressure: Open-Meteo. Pulled ${fmtTime(RES.at,RES.tz)}.`;
+}
+// The weather for the tapped day, hour by hour across the legal shooting day. Opens right under the day strip; tap the day again to close.
+function renderDayWx(sp){const box=$("dayWx"), r=RES.days[SEL]; box.hidden=!(OPEN&&r); if(box.hidden)return; box.textContent="";
+  const dd=new Date(r.date+"T12:00"), st=shootTimes(r.date,sp.lat,sp.lon,RES.tz), sw=shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz);
+  const head=el("div","wxhead"), x=el("button","btn ghost wxclose","Close"); x.type="button"; x.onclick=()=>{OPEN=false;render()};
+  head.append(el("h2",null,dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+" weather"),x); box.appendChild(head);
+  if(!r.wxh||!r.wxh.length){box.appendChild(el("p","muted","Hour by hour weather comes with the next forecast pull. Get a signal and reopen the app."));return}
+  const clockHr=ms=>+localKey(new Date(ms),RES.tz).slice(11,13), shHr=st?clockHr(st.start):6, endHr=st?clockHr(st.end)+1:17; // an hour before shooting starts through the hour after sunset
+  const H=weatherWindow(r.wxh,shHr-1,endHr), s=weatherSum(H);
+  const nearHr=st?shHr+(new Date(st.start).getUTCMinutes()>=30?1:0):null; // 6:59 AM reads on the 7 AM row
+  if(!s){box.appendChild(el("p","muted","The forecast does not reach this day's shooting hours yet."));return}
+  const tiles=el("div","wxtiles"), tile=(k,v,sub)=>{const t=el("div","wxtile");t.append(el("span","k",k),el("span","v",v));if(sub)t.appendChild(el("span","s",sub));tiles.appendChild(t)};
+  if(s.lo!=null)tile("Temperature",`${s.lo}\u00B0 to ${s.hi}\u00B0F`);
+  tile("Wind at shoot time",sw?`${Math.round(sw.w)>=1&&sw.d!=null?compass(sw.d)+" ":""}${Math.round(sw.w)} mph`:`${compass(r.dir)} ${Math.round(r.wind)} mph`,s.windMax!=null?`peaks ${s.windMax}, gusts to ${s.gustMax!=null?s.gustMax:s.windMax}`:"");
+  tile("Rain",s.pop!=null?`${s.pop}% chance`:s.rain>0?`${s.rain.toFixed(2)} in`:"None",s.pop!=null&&s.rain>0?`about ${s.rain.toFixed(2)} in`:s.pop!=null&&s.rain===0?"none in the model":"");
+  const lowVis=s.minVis!=null&&s.minVis<9.5?`visibility down to ${s.minVis<1?s.minVis.toFixed(2):s.minVis.toFixed(1)} mi`:"";
+  tile("Fog",s.fogHours?`${s.fogHours} hr of fog`:s.patchyHours?`${s.patchyHours} hr patchy`:r.fog?`Risk ${r.fog}`:"None forecast",
+    s.fogHours||s.patchyHours?[r.fog?`risk ${r.fog}`:"",lowVis].filter(Boolean).join(", "):r.fog?"no fog hours in the forecast yet":lowVis);
+  if(s.pIn!=null)tile("Pressure",`${s.pIn.toFixed(2)} in`,s.pTrend==="steady"?"holding steady":`${s.pTrend} to ${s.pEndIn.toFixed(2)}`);
+  if(st)tile("Legal shoot time",`${st.startTxt} to ${st.endTxt}`);
+  box.appendChild(tiles);
+  const wrap=el("div","wxwrap"), t=el("table","wxt"), hd=el("tr"); ["Time","Sky","Temp","Wind","Rain","Vis."].forEach(c=>hd.appendChild(el("th",null,c))); t.appendChild(hd);
+  for(const h of H){const tr=el("tr",(st&&h.h===nearHr?"sh":"")+(h.fog>=.6?" fg":"")+(h.wet?" wet":""));
+    const wind=h.w==null?"":`${Math.round(h.w)>=1&&h.d!=null?compass(h.d)+" ":""}${Math.round(h.w)}${h.g!=null&&h.g>h.w+2?" g"+Math.round(h.g):""}`;
+    const rain=h.pop!=null?h.pop+"%"+(h.rain>0?` ${h.rain.toFixed(2)}"`:""):h.rain>0?h.rain.toFixed(2)+'"':h.rain===0?"0":"";
+    [hr12(h.h),h.sky,h.t!=null?Math.round(h.t)+"\u00B0":"",wind,rain,h.vis==null?"":h.vis>=9.5?"10+":h.vis<1?h.vis.toFixed(2):h.vis.toFixed(1)].forEach(v=>tr.appendChild(el("td",null,v)));
+    t.appendChild(tr)}
+  wrap.appendChild(t); box.appendChild(wrap);
+  const nws=H.some(h=>h.src==="nws"), tn=H.some(h=>h.tSrc==="nws");
+  box.appendChild(el("p","small muted",`Each row is one hour of the legal shooting day${st?", and the outlined row is the hour closest to the start of shooting":""}. Wind is mph with the direction it blows from, g is gusts. Vis. is visibility in miles. `
+    +(nws?`Wind, sky${tn?", temperature and chance of rain":""}: National Weather Service forecast grid for your pin. Rain amount and pressure: Open-Meteo model.`:"The Weather Service grid did not load, so every column is the model backup.")
+    +" Scroll down for wind by the hour and why the day scored the way it did."));
 }
 $("repSave").onclick=()=>{const sp=spot();if(!sp)return;const lvl=$("repLvl").value,d=$("repDate").value||todayIn(RES&&RES.tz);
   if(lvl)S.reports[sp.id]={lvl,d};else delete S.reports[sp.id]; persist();
@@ -231,6 +282,66 @@ async function fogRun(force){
   }finally{if(live())FOG.busy=false}
 }
 
+// ---------- rivers and flooding ----------
+// Gauges and river forecasts for whichever spot is showing, rechecked every 15 minutes while the app is open. Logic is in core.js, the feed in feeds.js.
+const FLOOD={spot:null,at:0,busy:false,gen:0,data:null};
+const fFt=(v,u)=>(Math.abs(v)>=100?v.toFixed(1):v.toFixed(2)).replace(/(\.\d)0$/,"$1")+" "+(u||"ft");
+const fHour=(ms,tz)=>{const t=Math.round(ms/36e5)*36e5; try{return new Date(t).toLocaleString([], {weekday:"short",hour:"numeric",timeZone:tz||undefined})}catch(e){return new Date(t).toLocaleString([], {weekday:"short",hour:"numeric"})}};
+const fChg=(d,u)=>(d>0?"up ":"down ")+fFt(Math.abs(d),u);
+function floodCard(g,tz){const c=el("div","gauge"), h=el("h3"), a=el("a",null,g.name); a.href="https://water.noaa.gov/gauges/"+encodeURIComponent(g.lid); a.target="_blank"; a.rel="noopener"; h.appendChild(a); c.appendChild(h);
+  c.appendChild(el("p","sub",`${g.mi<10?g.mi.toFixed(1):Math.round(g.mi)} miles from your spot. Read ${fmtTime(g.at,tz)}.`));
+  const lv=el("div","lvl"); lv.appendChild(el("span","big",fFt(g.now,g.unit)));
+  const tr=g.trend, word=tr&&tr.word!=="unknown"?tr.word:null; if(word)lv.appendChild(el("span","tag"+(word==="rising"?" up":""),word));
+  if(g.catNow)lv.appendChild(el("span","tag hot","at "+FLOOD_WORD[g.catNow])); c.appendChild(lv);
+  if(tr&&(tr.d6!=null||tr.d24!=null))c.appendChild(el("p","sub",[tr.d6!=null?(tr.d6?fChg(tr.d6,g.unit):"no change")+" in 6 hours":null,tr.d24!=null?(tr.d24?fChg(tr.d24,g.unit):"no change")+" in 24 hours":null].filter(Boolean).join(", ")+"."));
+  const o=g.out;
+  if(o){const ul=el("ul");
+    for(const s of o.stages){
+      if(s.above)ul.appendChild(el("li",null,`Above ${FLOOD_WORD[s.k]} (${fFt(s.stage,g.unit)}) now. `+(s.downAt?`Forecast to drop back under it about ${fHour(s.downAt,tz)}.`:`Forecast to stay above it through ${fHour(o.until,tz)}, the end of the forecast.`)));
+      else ul.appendChild(el("li",null,`Forecast to reach ${FLOOD_WORD[s.k]} (${fFt(s.stage,g.unit)}) about ${fHour(s.upAt,tz)}`+(s.downAt?`, and drop back under it about ${fHour(s.downAt,tz)}.`:`, and stay above it through ${fHour(o.until,tz)}, the end of the forecast.`)))}
+    const more=o.rise!=null&&Math.abs(o.rise)>=.1?` (${fChg(o.rise,g.unit)} from now)`:"";
+    ul.appendChild(el("li",null,o.crestAtEnd?`Still rising at the end of the forecast: ${fFt(o.crest.v,g.unit)} by ${fHour(o.crest.t,tz)}${more}.`:o.rise!=null&&o.rise<.1?`Forecast to hold or fall through ${fHour(o.until,tz)}.`:`Forecast crest ${fFt(o.crest.v,g.unit)} about ${fHour(o.crest.t,tz)}${more}.`));
+    if(!o.stages.length&&g.cats.length)ul.appendChild(el("li",null,`Stays under ${FLOOD_WORD[g.cats[0].k]} (${fFt(g.cats[0].stage,g.unit)}) through ${fHour(o.until,tz)}.`));
+    c.appendChild(ul);
+    if(g.issued)c.appendChild(el("p","sub",`River forecast issued ${fmtTime(g.issued,tz)}.`))}
+  else c.appendChild(el("p","sub",g.full?"Readings only. The Weather Service does not have a current forecast for this gauge."+(g.cats.length?` ${FLOOD_WORD[g.cats[0].k].replace(/^./,x=>x.toUpperCase())} here is ${fFt(g.cats[0].stage,g.unit)}.`:" No flood stages are set for it."):"The gauge detail did not load."));
+  if(g.impact)c.appendChild(el("p","sub",`At ${fFt(g.impact.stage,g.unit)}: ${g.impact.text}`));
+  return c}
+function floodHeadline(d,tz){const rows=d.gauges.filter(g=>g.full), lv=floodLevel(rows);
+  if(!d.gauges.length)return {lv:0,text:`No reporting river gauge within ${d.reach} miles of this spot.`};
+  let best=null, hot=0; // the gauge that matters most: highest stage reached, then nearest
+  for(const g of rows){const k=g.catNow||(g.out&&g.out.peakCat); if(!k)continue; const rank=FLOOD_CATS.indexOf(g.out&&g.out.peakCat||g.catNow), st=g.out&&g.out.stages.find(s=>s.k===(g.out.peakCat||g.catNow)), when=g.catNow?0:st&&st.upAt||0;
+    hot++; if(!best||rank>best.rank||(rank===best.rank&&g.mi<best.g.mi))best={g,rank,when,st}}
+  if(best){const g=best.g, k=FLOOD_CATS[best.rank];
+    return {lv,text:(g.catNow&&(!best.st||best.st.above)?`${g.name} is at ${FLOOD_WORD[g.catNow]} now`+(k!==g.catNow?`, forecast to reach ${FLOOD_WORD[k]} about ${fHour(best.st.upAt,tz)}.`:"."):`${g.name} is forecast to reach ${FLOOD_WORD[k]} about ${fHour(best.st.upAt,tz)}.`)+(hot>1?` ${hot-1} other gauge${hot>2?"s":""} nearby ${hot>2?"are":"is"} at or forecast to reach action stage too.`:"")}}
+  let up=null; for(const g of rows)if(g.out&&g.out.rise>=1&&(!up||g.out.rise>up.out.rise))up=g;
+  const any=rows.some(g=>g.out);
+  return {lv:0,text:(any?"No river gauge near this spot is at or forecast to reach action stage.":"No river gauge near this spot is at action stage. None of the nearest gauges has a forecast, so this is readings only.")+(up?` Biggest rise coming: ${up.name}, ${fChg(up.out.rise,up.unit)} by ${fHour(up.out.crest.t,tz)}.`:"")}}
+function floodTz(d){const sp=spot(), g=d&&d.gauges.find(x=>x.tz); if(RES&&sp&&RES.spotId===sp.id&&RES.tz)return RES.tz; try{if(g)new Date().toLocaleString([], {timeZone:g.tz}); return g?g.tz:undefined}catch(e){return undefined}} // the spot's own clock, else the nearest gauge's, else the phone's
+function floodDayTags(sp){const d=FLOOD.data; if(!d||!RES||!sp||FLOOD.spot!==sp.id+":"+sp.lat+","+sp.lon)return {};
+  try{return floodDays(d.gauges.filter(g=>g.full),d.alerts,RES.days.map(r=>r.date),RES.tz,Date.now())}catch(e){return {}}}
+$("dayFloodGo").onclick=()=>{show("spots");setTimeout(()=>$("floodP").scrollIntoView({block:"start"}),60)};
+function floodShow(d){const tz=floodTz(d), h=floodHeadline(d,tz), head=$("floodHead"); head.className="floodhead l"+h.lv; head.textContent=h.text;
+  const al=$("floodAlerts"); al.textContent=""; for(const a of d.alerts||[]){const p=el("p","floodalert"); p.appendChild(el("b",null,a.event+". ")); p.appendChild(document.createTextNode(a.headline.replace(/^.*? issued /,"Issued ")+".")); al.appendChild(p)}
+  const list=$("floodList"); list.textContent=""; for(const g of d.gauges)if(g.full)list.appendChild(floodCard(g,tz));
+  const rest=d.gauges.filter(g=>!g.full), t=$("floodMore"); t.textContent=""; $("floodMoreBox").hidden=!rest.length;
+  for(const g of rest){const tr=el("li"), a=el("a",null,g.name); a.href="https://water.noaa.gov/gauges/"+encodeURIComponent(g.lid); a.target="_blank"; a.rel="noopener"; tr.appendChild(a);
+    tr.appendChild(el("span",null,`${Math.round(g.mi)} mi, ${fFt(g.now,g.unit)}, ${g.cat==="no_flooding"?"below action stage":g.cat==="not_defined"?"no flood stages set":FLOOD_WORD[g.cat]||"level only"}`)); t.appendChild(tr)}
+  $("floodCap").textContent=`Gauges within about ${d.reach} miles, nearest first. Checked ${fmtTime(d.at,tz)}. Levels, flood stages and forecasts: NOAA National Water Prediction Service`+(d.alerts?"":". The flood alert feed did not answer")+". Action stage is the level where the Weather Service starts watching a river closely, and on a weir it is where water starts going over. Flooding starts at minor flood stage. A gauge reads the river at the gauge, not your road or your blind.";
+  $("floodAgain").hidden=false}
+async function floodRun(force){
+  const sp=spot(); if(!sp)return; const key=sp.id+":"+sp.lat+","+sp.lon, same=FLOOD.spot===key;
+  if(same&&(FLOOD.busy||(!force&&Date.now()-FLOOD.at<15*6e4)))return;
+  const gen=++FLOOD.gen, live=()=>gen===FLOOD.gen; FLOOD.busy=true; FLOOD.spot=key; FLOOD.at=Date.now();
+  $("floodH").textContent="Rivers and flooding near "+sp.name; // the Spot tab can show a new pin on the map: say which saved spot this is for
+  if(!same){FLOOD.data=null; $("floodHead").className="floodhead wait"; $("floodHead").textContent="Checking the river gauges near "+sp.name+"..."; for(const id of ["floodAlerts","floodList","floodMore"])$(id).textContent=""; $("floodMoreBox").hidden=true; $("floodCap").textContent=""; $("floodAgain").hidden=true}
+  try{const d=await fetchFlood(sp.lat,sp.lon,Date.now()); if(live()){FLOOD.data=d; floodShow(d); if(RES&&RES.spotId===sp.id)render()}} // redraw the day boxes so their flood tags show
+  catch(e){if(live()){FLOOD.at=0; if(FLOOD.data)$("floodCap").textContent="Could not reach the river gauges just now. Showing what was read "+fmtTime(FLOOD.data.at,floodTz(FLOOD.data))+".";
+    else{$("floodHead").className="floodhead wait"; $("floodHead").textContent="Could not reach the river gauge service. Check your signal and try again."} $("floodAgain").hidden=false}}
+  finally{if(live())FLOOD.busy=false}
+}
+$("floodAgain").onclick=()=>floodRun(true);
+
 // ---------- your own numbers for each factor (How tab) ----------
 // Stock points stay the default. A hunter's own numbers are kept on the phone and apply to every spot.
 let WT_TIMER=null;
@@ -248,7 +359,7 @@ renderWeights();
 // ---------- tabs ----------
 function show(v){for(const s of document.querySelectorAll(".view"))s.hidden=s.id!=="v-"+v;
   for(const b of document.querySelectorAll(".tabs button"))b.dataset.v===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
-  window.scrollTo(0,0); if(v==="forecast"&&spot())fogRun(); if(v==="spots")initMap(); if(v==="log")renderLog(); if(v==="refuges"&&typeof refugesShow==="function")refugesShow(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
+  window.scrollTo(0,0); if(v==="forecast"&&spot()){fogRun();floodRun()} if(v==="spots"){initMap();if(spot())floodRun()} if(v==="log")renderLog(); if(v==="refuges"&&typeof refugesShow==="function")refugesShow(); if(v==="birds"&&typeof renderAccount==="function"){renderAccount();memRun()}}
 for(const b of document.querySelectorAll(".tabs button"))b.onclick=()=>show(b.dataset.v);
 // Header dropdown: every saved spot, one tap to switch. With no saved spots it goes straight to the map.
 function spotMenu(open){const m=$("spotMenu"), b=$("spotBtn"); if(open&&!S.spots.length){show("spots");return}
@@ -407,7 +518,7 @@ if(window.caches)caches.keys().then(ks=>{const v=ks.find(k=>/^cablimits-v/.test(
 setHash();
 if(spot()&&S.last[S.active])RES=S.last[S.active];
 render();
-if(spot()){run();fogRun()}
+if(spot()){run();fogRun();floodRun()}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)return; if(STALE){location.reload();return}
-  if(SWREG)SWREG.update().catch(()=>{}); if(spot()&&!$("v-forecast").hidden)fogRun();
+  if(SWREG)SWREG.update().catch(()=>{}); if(spot()&&!$("v-forecast").hidden){fogRun();floodRun()}
   if(spot()&&(!RES||Date.now()-RES.at>30*60000))run()});
