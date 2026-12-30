@@ -80,4 +80,23 @@ for(const lid of Object.keys(S.gauges)){const r=run(lid), fmax=Math.max(...r.g.f
   ok((r.o.peakCat||"none")===(core.floodCatAt(fmax,r.cs)||"none"),lid+": peak category matches the crest")}
 const L=S.list.find(g=>g.lid==="TISC1"); ok(run("TISC1").o.peakCat===(L.status.forecast.floodCategory==="no_flooding"?null:L.status.forecast.floodCategory),"Tisdale: our peak category matches the one NOAA's own gauge list reports ("+L.status.forecast.floodCategory+")");
 const pk=core.floodPick(S.list,38.903,-121.577,now,12); ok(pk[0].lid==="NCOC1"&&core.floodFull(pk).some(g=>g.lid==="TISC1"),"Pin at the town of Nicolaus: the Nicolaus gauge is nearest, and Tisdale Weir is read in full because it is forecast to action stage");
+
+// 11. Flood tags on forecast days. Spot clock is Pacific; T0 is Tue 12/29 8 PM there.
+const TZ="America/Los_Angeles", days=["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02"], P=(d,h)=>core.zonedMs(d,h,0,TZ);
+const weir={name:"Weir",mi:2,catNow:null,out:{until:P("2027-01-03",4),stages:[{k:"action",stage:60.9,above:false,upAt:P("2026-12-30",18),downAt:P("2027-01-01",22)}]}};
+let fd=core.floodDays([weir],[],days,TZ,T0);
+ok(Object.keys(fd).join()==="2026-12-30,2026-12-31,2027-01-01","action stage Wed 6 PM to Fri 10 PM tags Wed, Thu and Fri only: "+Object.keys(fd).join());
+ok(fd["2026-12-31"].lv===1&&fd["2026-12-31"].label==="River at action stage"&&/Weir \(2 mi\) at action stage/.test(fd["2026-12-31"].why),"action stage is a heads up tag that names the gauge");
+const big={name:"Big River",mi:9,catNow:"action",out:{until:P("2027-01-03",4),stages:[{k:"action",stage:10,above:true,upAt:null,downAt:null},{k:"minor",stage:12,above:false,upAt:P("2026-12-31",3),downAt:P("2026-12-31",20)}]}};
+fd=core.floodDays([weir,big],[],days,TZ,T0);
+ok(fd["2026-12-29"].lv===1&&/Big River/.test(fd["2026-12-29"].why),"a river over action stage now tags today");
+ok(fd["2026-12-31"].lv===2&&fd["2026-12-31"].label==="Flood: minor stage"&&/Big River \(9 mi\) at minor flood stage/.test(fd["2026-12-31"].why),"the day it reaches minor flood stage is tagged as flooding");
+ok(fd["2027-01-01"].lv===1&&/Weir \(2 mi\) at action stage/.test(fd["2027-01-01"].why)&&fd["2027-01-02"].lv===1,"after it drops back the tag returns to action stage; the nearer gauge is named");
+fd=core.floodDays([{name:"No forecast Creek",mi:1,catNow:"minor",out:null}],[],days,TZ,T0);
+ok(Object.keys(fd).join()==="2026-12-29"&&fd["2026-12-29"].lv===2,"a gauge in flood with no forecast tags today only");
+const AL=core.floodAlerts([{properties:{event:"Flood Watch",onset:iso(P("2026-12-30",4)),ends:iso(P("2027-01-02",4))}},{properties:{event:"Flood Warning",onset:iso(P("2026-12-31",10)),ends:iso(P("2026-12-31",22))}}],T0);
+fd=core.floodDays([],AL,days,TZ,T0);
+ok(Object.keys(fd).join()==="2026-12-30,2026-12-31,2027-01-01,2027-01-02"&&fd["2026-12-30"].label==="Flood Watch"&&fd["2026-12-30"].lv===1,"a flood watch tags the days it covers, not the day before");
+ok(fd["2026-12-31"].label==="Flood Warning"&&fd["2026-12-31"].lv===2&&/Flood Warning\. Flood Watch/.test(fd["2026-12-31"].why),"a flood warning outranks the watch on its day");
+ok(Object.keys(core.floodDays([{name:"Quiet",mi:1,catNow:null,out:{until:P("2027-01-03",4),stages:[]}}],[],days,TZ,T0)).length===0,"quiet rivers and no alerts: no tags");
 console.log(fail?fail+" FAILED":"all passed"); process.exit(fail?1:0);

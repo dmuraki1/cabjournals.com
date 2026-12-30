@@ -615,6 +615,21 @@ function floodLevel(rows){let lv=0; for(const r of rows||[])for(const k of [r.ca
 function floodAlerts(features,nowMs){const out=[], seen={};
   for(const f of features||[]){const p=f&&f.properties; if(!p||!/Flood|Hydrologic/i.test(p.event||""))continue; const ends=Date.parse(p.ends||p.expires||"");
     if(ends&&ends<nowMs)continue; if(seen[p.event])continue; seen[p.event]=1;
-    out.push({event:p.event,headline:p.headline||p.event,ends:ends||null,warning:/Warning|Emergency/i.test(p.event)})}
+    out.push({event:p.event,headline:p.headline||p.event,from:Date.parse(p.onset||p.effective||"")||null,ends:ends||null,warning:/Warning|Emergency/i.test(p.event),watch:/Watch|Advisory/i.test(p.event)})}
   return out.sort((a,b)=>(b.warning?1:0)-(a.warning?1:0))}
-if(typeof module!=="undefined")module.exports={floodFull,floodHot,FLOOD_CATS,FLOOD_WORD,floodBox,floodPick,floodCats,floodCatAt,floodSeries,floodTrend,floodOutlook,floodImpact,floodLevel,floodAlerts,wetWord,dayWeather,weatherWindow,weatherSum,mergeNws,windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+// Which forecast days carry a flood tag. A day is tagged when, at any hour of that calendar day at the spot:
+// a gauge read in full is at or forecast at action stage or higher, or a flood watch, advisory or warning covers the pin.
+// Returns {date:{lv,label,why}}. lv 2 = flooding (minor stage or higher, or a warning), lv 1 = heads up (action stage, watch or advisory).
+// A gauge over a stage with no forecast only tags today: nothing says how long it lasts.
+function floodDays(rows,alerts,dates,tz,nowMs){const out={};
+  for(const date of dates||[]){const d0=zonedMs(date,0,0,tz), d1=d0+864e5, hit=(a,b)=>a<d1&&b>d0; let rank=-1, who=null, warn=null, watch=null;
+    for(const g of rows||[]){
+      if(g.out)for(const s of g.out.stages){const from=s.above?nowMs:s.upAt, to=s.downAt||g.out.until, r=FLOOD_CATS.indexOf(s.k);
+        if(from!=null&&hit(from,Math.max(to,from+1))&&(r>rank||(r===rank&&who&&g.mi<who.mi))){rank=r;who=g}}
+      else if(g.catNow&&hit(nowMs,nowMs+1)){const r=FLOOD_CATS.indexOf(g.catNow); if(r>rank||(r===rank&&who&&g.mi<who.mi)){rank=r;who=g}}}
+    for(const a of alerts||[]){if(!hit(a.from||nowMs,a.ends||(a.from||nowMs)+864e5))continue; if(a.warning)warn=warn||a; else if(a.watch)watch=watch||a}
+    if(rank<0&&!warn&&!watch)continue;
+    const stage=rank>=0?FLOOD_WORD[FLOOD_CATS[rank]]:null, why=[]; if(who)why.push(`${who.name}${who.mi>=1?` (${Math.round(who.mi)} mi)`:""} at ${stage}`); if(warn)why.push(warn.event); if(watch)why.push(watch.event);
+    out[date]={lv:rank>=1||warn?2:1,label:rank>=1?"Flood: "+stage.replace(" flood stage","")+" stage":warn?warn.event:rank===0?"River at action stage":watch.event,why:why.join(". ")+"."}}
+  return out}
+if(typeof module!=="undefined")module.exports={floodDays,floodFull,floodHot,FLOOD_CATS,FLOOD_WORD,floodBox,floodPick,floodCats,floodCatAt,floodSeries,floodTrend,floodOutlook,floodImpact,floodLevel,floodAlerts,wetWord,dayWeather,weatherWindow,weatherSum,mergeNws,windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
