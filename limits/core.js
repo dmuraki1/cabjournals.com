@@ -375,13 +375,23 @@ function expandGrid(series,tz,conv){const out={};for(const v of (series&&series.
     for(let i=0;i<n;i++)out[localKey(new Date(+t0+i*36e5),tz)]=conv?conv(v.value):v.value}return out}
 const toMph=(v,unit)=>v==null?null:/m_s/.test(unit||"")?v*2.23694:/kn|kt/.test(unit||"")?v*1.15078:/mi_h|mph/.test(unit||"")?v:v*.621371;
 // Lay the Weather Service grid over the model rows: wind, gusts, direction and sky come from NWS wherever it has them.
+// Rain, snow or storms in one hour of the Weather Service grid's weather list, as a word for the day's weather table. "" when the hour is dry
+// or the grid only gives a slight chance. Display only.
+function wetWord(list){let best="";const rank={"T-storms":4,Snow:3,Rain:2,Showers:2,Drizzle:1};
+  for(const x of list||[]){if(!x||!x.weather||/slight/.test(x.coverage||""))continue;const w=x.weather, sure=/likely|definite|numerous|widespread|occasional|periods|frequent|intermittent/.test(x.coverage||"");
+    const word=/thunder/.test(w)?"T-storms":/snow|sleet|ice|freezing/.test(w)?"Snow":/shower/.test(w)?"Showers":/rain/.test(w)?"Rain":/drizzle/.test(w)?"Drizzle":""; if(!word)continue;
+    const out=sure?word:"Chance "+word.toLowerCase().replace("t-storms","storms"); if(!best||rank[word]+(sure?10:0)>best.r){best={r:rank[word]+(sure?10:0),t:out}}}
+  return best?best.t:""}
+const wetCode=c=>c>=95?"T-storms":(c>=71&&c<=77)||c===85||c===86?"Snow":c>=80&&c<=82?"Showers":c>=61&&c<=67?"Rain":c>=51&&c<=57?"Drizzle":""; // the model's weather code, used when the grid did not load
 function mergeNws(rows,grid,tz){
   if(!grid)return rows; const P=grid, u=k=>P[k]&&P[k].uom;
   const ws=expandGrid(P.windSpeed,tz,v=>toMph(v,u("windSpeed"))), wg=expandGrid(P.windGust,tz,v=>toMph(v,u("windGust"))), wd=expandGrid(P.windDirection,tz), sky=expandGrid(P.skyCover,tz), wxs=expandGrid(P.weather,tz), vis=expandGrid(P.visibility,tz,v=>v==null?null:/km/.test(u("visibility")||"")?v*.621371:v/1609.34);
+  const tmp=expandGrid(P.temperature,tz,v=>v==null?null:/degF/.test(u("temperature")||"")?v:v*9/5+32), pop=expandGrid(P.probabilityOfPrecipitation,tz);
   for(const r of rows){const k=r.t.slice(0,13); r.windModel=r.wind;
     if(ws[k]!=null){r.wind=ws[k];r.windSrc="nws"; if(wg[k]!=null)r.gust=Math.max(wg[k],ws[k]); if(wd[k]!=null)r.dir=wd[k]}
     if(sky[k]!=null){r.cloud=sky[k];r.skySrc="nws"}
     if(vis[k]!=null)r.visNws=vis[k];
+    if(tmp[k]!=null)r.tempNws=tmp[k]; if(pop[k]!=null)r.pop=pop[k]; if(Array.isArray(wxs[k]))r.wetNws=wetWord(wxs[k]); // shown on the day's weather table only; scoring keeps its own fields
     const w=Array.isArray(wxs[k])?wxs[k].filter(x=>x&&/fog/.test(x.weather||"")):[];
     if(Array.isArray(wxs[k])){const cv=x=>{const c=x.coverage||"", dense=/heavy/.test(x.intensity||""); // "heavy" is the grid's tag for dense fog
         return /widespread|definite|likely|numerous/.test(c)?1:/areas|scattered/.test(c)?(dense?.75:.6):(dense?.4:.3)};
@@ -465,9 +475,28 @@ function forecastDays(model,nws,north,rep,pool,nowMs,prefs,weights){
     days.push({date:r.date,score:r.score,weatherOnly:r.weatherOnly,low:r.low,high:r.high,note:r.note,coverage:r.coverage,
       f:Object.fromEntries(Object.keys(WEIGHTS).map(k=>[k,r.f[k]?{s:r.f[k].s,why:r.f[k].why}:null])),
       c:r.c,wind:r.m.wind,gust:r.m.gust,dir:r.m.dir,windSrc:r.m.windSrc,fog:r.m.fogRisk?r.m.fogRisk.lvl:"",
-      hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir}))})}
+      hours:r.m.hours.map(h=>({h:+h.t.slice(11,13),w:h.wind,g:h.gust,d:h.dir})),wx:wxSnap(r.m),wxh:dayWeather(rows,d)})}
   return {tz,today,days,next:comingHours(rows,nowKey,8)};
 }
+// One date's weather hour by hour, 3 AM to 9 PM, for the panel that opens when a day is tapped. Display only: nothing here is scored.
+// Wind, sky and visibility are the Weather Service grid where it answered (src "nws"); temperature and chance of rain too.
+// Rain amount and pressure are the model's. t temp F, pop chance of rain %, rain inches, vis miles, p pressure hPa.
+function dayWeather(rows,date){const n1=v=>v==null||isNaN(v)?null:Math.round(v*10)/10;
+  return rows.filter(r=>r.t.slice(0,10)===date&&+r.t.slice(11,13)>=3&&+r.t.slice(11,13)<=21).map(r=>{
+    const fc=r.fogCov!=null?r.fogCov:(r.code===45||r.code===48||(r.vis!=null&&r.vis<1000))?1:0, t=r.tempNws!=null?r.tempNws:r.temp;
+    const wet=fc>=.6?"":r.wetNws!=null?r.wetNws:wetCode(r.code);
+    return {h:+r.t.slice(11,13),sky:wet||skyWord(r.cloud,fc),wet:!!wet,cloud:n1(r.cloud),fog:fc,t:n1(t),pop:r.pop!=null?Math.round(r.pop):null,rain:r.rain!=null?Math.round(r.rain*100)/100:null,
+      w:n1(r.wind),g:n1(r.gust),d:r.dir!=null?Math.round(r.dir):null,vis:r.visNws!=null?n1(r.visNws):r.vis!=null?n1(r.vis/1609.34):null,p:n1(r.p),
+      src:r.windSrc==="nws"?"nws":"model",tSrc:r.tempNws!=null?"nws":"model"}})}
+// The hours of dayWeather between two clock hours (the legal shooting day), and the short read on them: temperature range,
+// top chance of rain, rain total, lowest visibility, and which way the pressure moved.
+function weatherWindow(hours,fromHr,toHr){return (hours||[]).filter(x=>x.h>=Math.floor(fromHr)&&x.h<=Math.ceil(toHr))}
+function weatherSum(hours){const H=hours||[]; if(!H.length)return null; const pk=k=>H.map(x=>x[k]).filter(v=>v!=null&&!isNaN(v));
+  const t=pk("t"), pop=pk("pop"), rain=pk("rain"), vis=pk("vis"), p=pk("p"), w=pk("w"), g=pk("g"), dp=p.length>1?p[p.length-1]-p[0]:null;
+  return {lo:t.length?Math.round(Math.min(...t)):null,hi:t.length?Math.round(Math.max(...t)):null,pop:pop.length?Math.max(...pop):null,
+    rain:rain.length?Math.round(rain.reduce((a,b)=>a+b,0)*100)/100:null,minVis:vis.length?Math.min(...vis):null,fogHours:H.filter(x=>x.fog>=.6).length,patchyHours:H.filter(x=>x.fog>0&&x.fog<.6).length,
+    windMax:w.length?Math.round(Math.max(...w)):null,gustMax:g.length?Math.round(Math.max(...g)):null,
+    pIn:p.length?Math.round(p[0]*.02953*100)/100:null,pEndIn:p.length?Math.round(p[p.length-1]*.02953*100)/100:null,pTrend:dp==null?null:dp>=1.5?"rising":dp<=-1.5?"falling":"steady"}}
 // The next n hours at the pin, starting with the current hour: what the sky is forecast to do.
 const skyWord=(cloud,fogCov)=>fogCov>=.6?"Fog":fogCov>0?"Patchy fog":cloud==null?"":cloud<25?"Clear":cloud<60?"Partly cloudy":cloud<88?"Mostly cloudy":"Overcast";
 function comingHours(rows,nowKey,n){
@@ -530,4 +559,4 @@ function passwordProblem(pw,u){pw=String(pw||"");
   if(u&&normUser(u).length>=3&&pw.toLowerCase().includes(normUser(u)))return "Keep your username out of your password.";
   if(/^(.)\1+$/.test(pw)||/^(password|12345678|qwerty)/i.test(pw))return "That password is too easy to guess.";
   return null}
-if(typeof module!=="undefined")module.exports={windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};
+if(typeof module!=="undefined")module.exports={wetWord,dayWeather,weatherWindow,weatherSum,mergeNws,windAt,shootWind,sunTimes,shootTimes,SHOOT_MARGIN_MIN,wxSnap,obsMorning,wxTags,wxLine,logWeather,usernameProblem,passwordProblem,normUser,USER_RESERVED,mergeLog,mergeSpotState,weightsOf,isDefaultWeights,WEIGHTS,WEIGHT_MAX,prefsOf,isDefaultPrefs,PREF_DEFAULT,PREF_OPTS,DIR8,compass8,condTags,logConds,spotModel,spotMult,bpgFor,curve,BAG_LIMIT,K_DEFAULT,comingHours,skyWord,fogStats,scoreSky,forecastDays,zonedMs,alertId,morningAlerts,ALERT_MIN,bpg,poolRead,zoneOf,zoneBox,zoneRing,poolRows,bpgLevel,POOL_DAYS,POOL_FULL,WEIGHTS,WEATHER_ONLY_CAP,NAMES,LEVELS,buildDays,scoreDay,bpgFactor,expandGrid,mergeNws,toMph,stormEvents,grade,compass,localKey,isoHours,scoreWind,goesSat,gibsTimes,loopTimes,milesBetween,nearest,ceilingFt,fogRead,starSector};

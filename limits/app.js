@@ -33,7 +33,7 @@ const hr12=h=>(h%12||12)+(h<12?"a":"p");
 // Weather feeds (getJSON, fetchModel, fetchNorth, fetchNws) live in feeds.js.
 
 // ---------- forecast ----------
-let RES=null, SEL=0, BUSY=false;
+let RES=null, SEL=0, BUSY=false, OPEN=false; // OPEN: the tapped day's weather panel is showing under the day strip
 async function run(){
   const sp=spot(); if(!sp||BUSY)return; BUSY=true;
   const st=$("status"); st.className="status"; st.textContent="Pulling the Weather Service forecast for "+sp.name+"...";
@@ -45,7 +45,7 @@ async function run(){
     const rep=S.reports[sp.id]||null, tz0=mR.value.tz||(nws&&nws.tz);
     let pool=null; try{pool=typeof memberPool==="function"?await memberPool(sp,todayIn(tz0)):null}catch(e){} // other members' reports around this spot, zones only
     const {tz,days,next}=forecastDays(mR.value,nws,north,rep,pool,Date.now(),S.prefs[sp.id],S.weights); // the next five mornings, scored in core.js with this spot's settings
-    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c;const w=wxSnap(r.m);if(w)(S.wx[sp.id]=S.wx[sp.id]||{})[r.date]=w}
+    for(const r of days){(S.scores[sp.id]=S.scores[sp.id]||{})[r.date]=r.score;if(r.c)(S.conds[sp.id]=S.conds[sp.id]||{})[r.date]=r.c;const w=r.wx;if(w)(S.wx[sp.id]=S.wx[sp.id]||{})[r.date]=w}
     RES={at:Date.now(),tz,days,next,obs:nws&&nws.obs||null,nws:nws?{office:nws.office,issued:nws.issued,place:nws.place,ok:!!nws.grid}:null,spotId:sp.id};
     S.last[sp.id]=RES; persist(); SEL=0; st.textContent=""; render(); if(window.cabNative)cabNative.forecast(sp,RES); if(FOG.times.length&&!FOG.timer)fogShow(FOG.times[FOG.times.length-1]);
   }catch(e){
@@ -64,7 +64,7 @@ function render(){
   $("welcome").hidden=!!sp; $("fogP").hidden=!sp;
   const has=!!(RES&&sp&&RES.spotId===sp.id);
   for(const id of ["dayP","nowP","repP","prefP"])$(id).hidden=!has;
-  const box=$("days"); box.textContent=""; $("src").textContent=""; $("daysCap").textContent="";
+  const box=$("days"), left=box.scrollLeft; box.textContent=""; $("src").textContent=""; $("daysCap").textContent=""; $("dayWx").hidden=true;
   if(!has)return;
   const sm=spotModel(S.prefs[sp.id],S.log[sp.id]), B=(score,r)=>bpgFor(score,sm,r.c);
   renderPrefs(sp,sm);
@@ -78,8 +78,12 @@ function render(){
       el("span","w",(sw=>sw?`${Math.round(sw.w)>=1&&sw.d!=null?compass(sw.d)+" ":""}${Math.round(sw.w)} mph${sw.g>sw.w+2?`, gusts ${Math.round(sw.g)}`:""}`:`${compass(r.dir)} ${Math.round(r.wind)} mph${r.gust>r.wind+2?`, gusts ${Math.round(r.gust)}`:""}`)(shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz))),
       el("span","fg",r.fog?`Fog risk ${r.fog}`:""),
       el("span","st",(st=>st?`Shoot ${st.startTxt} to ${st.endTxt}`:"")(shootTimes(r.date,sp.lat,sp.lon,RES.tz))));
-    b.onclick=()=>{SEL=i;render()}; box.appendChild(b);
+    const on=OPEN&&i===SEL; b.setAttribute("aria-expanded",on); b.setAttribute("aria-controls","dayWx");
+    b.appendChild(el("span","more",on?"Hide weather \u25B4":"Tap for weather \u25BE"));
+    b.onclick=()=>{OPEN=!(OPEN&&i===SEL);SEL=i;render();if(OPEN)$("dayWx").scrollIntoView({block:"nearest",behavior:"smooth"})}; box.appendChild(b);
   });
+  box.scrollLeft=left; // a tap redraws the strip: keep it where the hunter had scrolled it
+  renderDayWx(sp);
   const r=RES.days[SEL]||RES.days[0], dd=new Date(r.date+"T12:00");
   $("dayH").textContent=dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+": "+grade(r.score)[0];
   const mu=spotMult(sm,r.c);
@@ -121,6 +125,38 @@ function render(){
   else nb.append(el("span","meta","No nearby Weather Service station reported wind on this pull."));
   const rep=S.reports[sp.id]; $("repLvl").value=rep?rep.lvl:""; $("repDate").value=rep?rep.d:todayIn(RES.tz);
   $("src").textContent=(RES.nws&&RES.nws.ok?`Wind, sky and fog: National Weather Service ${RES.nws.office} forecast grid${RES.nws.place?" near "+RES.nws.place:""}, issued ${fmtTime(RES.nws.issued,RES.tz)}. `:"The Weather Service did not answer, so wind is from the model backup. ")+`Storm history and pressure: Open-Meteo. Pulled ${fmtTime(RES.at,RES.tz)}.`;
+}
+// The weather for the tapped day, hour by hour across the legal shooting day. Opens right under the day strip; tap the day again to close.
+function renderDayWx(sp){const box=$("dayWx"), r=RES.days[SEL]; box.hidden=!(OPEN&&r); if(box.hidden)return; box.textContent="";
+  const dd=new Date(r.date+"T12:00"), st=shootTimes(r.date,sp.lat,sp.lon,RES.tz), sw=shootWind(r.hours,r.date,sp.lat,sp.lon,RES.tz);
+  const head=el("div","wxhead"), x=el("button","btn ghost wxclose","Close"); x.type="button"; x.onclick=()=>{OPEN=false;render()};
+  head.append(el("h2",null,dd.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric"})+" weather"),x); box.appendChild(head);
+  if(!r.wxh||!r.wxh.length){box.appendChild(el("p","muted","Hour by hour weather comes with the next forecast pull. Get a signal and reopen the app."));return}
+  const clockHr=ms=>+localKey(new Date(ms),RES.tz).slice(11,13), shHr=st?clockHr(st.start):6, endHr=st?clockHr(st.end)+1:17; // an hour before shooting starts through the hour after sunset
+  const H=weatherWindow(r.wxh,shHr-1,endHr), s=weatherSum(H);
+  const nearHr=st?shHr+(new Date(st.start).getUTCMinutes()>=30?1:0):null; // 6:59 AM reads on the 7 AM row
+  if(!s){box.appendChild(el("p","muted","The forecast does not reach this day's shooting hours yet."));return}
+  const tiles=el("div","wxtiles"), tile=(k,v,sub)=>{const t=el("div","wxtile");t.append(el("span","k",k),el("span","v",v));if(sub)t.appendChild(el("span","s",sub));tiles.appendChild(t)};
+  if(s.lo!=null)tile("Temperature",`${s.lo}\u00B0 to ${s.hi}\u00B0F`);
+  tile("Wind at shoot time",sw?`${Math.round(sw.w)>=1&&sw.d!=null?compass(sw.d)+" ":""}${Math.round(sw.w)} mph`:`${compass(r.dir)} ${Math.round(r.wind)} mph`,s.windMax!=null?`peaks ${s.windMax}, gusts to ${s.gustMax!=null?s.gustMax:s.windMax}`:"");
+  tile("Rain",s.pop!=null?`${s.pop}% chance`:s.rain>0?`${s.rain.toFixed(2)} in`:"None",s.pop!=null&&s.rain>0?`about ${s.rain.toFixed(2)} in`:s.pop!=null&&s.rain===0?"none in the model":"");
+  const lowVis=s.minVis!=null&&s.minVis<9.5?`visibility down to ${s.minVis<1?s.minVis.toFixed(2):s.minVis.toFixed(1)} mi`:"";
+  tile("Fog",s.fogHours?`${s.fogHours} hr of fog`:s.patchyHours?`${s.patchyHours} hr patchy`:r.fog?`Risk ${r.fog}`:"None forecast",
+    s.fogHours||s.patchyHours?[r.fog?`risk ${r.fog}`:"",lowVis].filter(Boolean).join(", "):r.fog?"no fog hours in the forecast yet":lowVis);
+  if(s.pIn!=null)tile("Pressure",`${s.pIn.toFixed(2)} in`,s.pTrend==="steady"?"holding steady":`${s.pTrend} to ${s.pEndIn.toFixed(2)}`);
+  if(st)tile("Legal shoot time",`${st.startTxt} to ${st.endTxt}`);
+  box.appendChild(tiles);
+  const wrap=el("div","wxwrap"), t=el("table","wxt"), hd=el("tr"); ["Time","Sky","Temp","Wind","Rain","Vis."].forEach(c=>hd.appendChild(el("th",null,c))); t.appendChild(hd);
+  for(const h of H){const tr=el("tr",(st&&h.h===nearHr?"sh":"")+(h.fog>=.6?" fg":"")+(h.wet?" wet":""));
+    const wind=h.w==null?"":`${Math.round(h.w)>=1&&h.d!=null?compass(h.d)+" ":""}${Math.round(h.w)}${h.g!=null&&h.g>h.w+2?" g"+Math.round(h.g):""}`;
+    const rain=h.pop!=null?h.pop+"%"+(h.rain>0?` ${h.rain.toFixed(2)}"`:""):h.rain>0?h.rain.toFixed(2)+'"':h.rain===0?"0":"";
+    [hr12(h.h),h.sky,h.t!=null?Math.round(h.t)+"\u00B0":"",wind,rain,h.vis==null?"":h.vis>=9.5?"10+":h.vis<1?h.vis.toFixed(2):h.vis.toFixed(1)].forEach(v=>tr.appendChild(el("td",null,v)));
+    t.appendChild(tr)}
+  wrap.appendChild(t); box.appendChild(wrap);
+  const nws=H.some(h=>h.src==="nws"), tn=H.some(h=>h.tSrc==="nws");
+  box.appendChild(el("p","small muted",`Each row is one hour of the legal shooting day${st?", and the outlined row is the hour closest to the start of shooting":""}. Wind is mph with the direction it blows from, g is gusts. Vis. is visibility in miles. `
+    +(nws?`Wind, sky${tn?", temperature and chance of rain":""}: National Weather Service forecast grid for your pin. Rain amount and pressure: Open-Meteo model.`:"The Weather Service grid did not load, so every column is the model backup.")
+    +" Scroll down for wind by the hour and why the day scored the way it did."));
 }
 $("repSave").onclick=()=>{const sp=spot();if(!sp)return;const lvl=$("repLvl").value,d=$("repDate").value||todayIn(RES&&RES.tz);
   if(lvl)S.reports[sp.id]={lvl,d};else delete S.reports[sp.id]; persist();
