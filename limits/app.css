@@ -77,6 +77,8 @@ input,select{accent-color:var(--orange);font:400 1rem var(--body);letter-spacing
 .hr .ar{width:16px;height:16px;color:var(--rust)}
 .hr .t{color:var(--ink-soft)}
 .hr.out{opacity:.55}
+.hr.sh .col{outline:2px solid var(--rust);outline-offset:1px}
+.hr.sh .t{color:var(--rust);font-weight:800}
 
 .factor{display:grid;grid-template-columns:1fr 3.2rem;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .factor:first-child{border-top:0}
